@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+# Node
+node_modules/
+dist/
+# Stockage binaire isole (jamais versionne)
+backend/storage/
+# Docker
+docker-compose.override.yml
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store

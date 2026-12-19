@@ -1,0 +1,226 @@
+================================================================================
+SPECIFICATION VALIDEE : PROJET GED ENSPD (REACT + FASTAPI + PADDLEOCR)
+================================================================================
+
+1. PRESENTATION DU PROJET
+--------------------------------------------------------------------------------
+La plateforme GED (Gestion Electronique des Documents) de l'ENSPD (Universite de
+Douala) est une application web PWA entierement responsive concue pour
+centraliser, organiser, indexer, valider, versionner et diffuser les documents
+academiques (cours magistraux, fiches de TD, TP, anciens sujets, rapports).
+
+Constat terrain (sondage aupres de 102 etudiants de l'ENSPD) :
+- 97,1 % recoivent leurs documents via des groupes WhatsApp disperses ;
+- 43,2 % ne disposent d'aucun systeme de classement personnel fiable ;
+- 53,9 % souhaitent que les depots etudiants passent par la validation d'un
+  responsable (moderateur) avant publication.
+
+Stack technique retenue :
+- Front-end : React (Vite, Tailwind CSS, Axios), PWA entierement responsive
+  (mobile, tablette et PC / ordinateur de bureau).
+- Back-end : Python avec FastAPI (API REST asynchrone, SQLAlchemy 2.0, Alembic,
+  Pydantic v2, JWT / RBAC).
+- Base de donnees : PostgreSQL (metadonnees, arborescence, recherche plein texte).
+- Stockage des fichiers : systeme de fichiers isole au depart, puis MinIO / S3.
+- Capture & OCR : PaddleOCR execute en mode asynchrone (generation de PDF
+  recherchables et extraction de texte pour la recherche plein texte).
+
+
+2. BILAN DES FONCTIONNALITES ET FONCTIONNEMENT DETAILLE
+--------------------------------------------------------------------------------
+
+A. Inscription, authentification et detection par matricule (ENSPD)
+- Il n'existe que DEUX profils d'inscription publics : ETUDIANT et ENSEIGNANT.
+- Lors de l'inscription, FastAPI detecte automatiquement le profil a partir du
+  format officiel du matricule :
+  1) Matricule ETUDIANT ENSPD (ex. 24G00333, 22G20075) :
+     8 caracteres = [2 chiffres annee d'entree] + [lettre G pour ENSPD] +
+     [5 chiffres sequentiels].
+     Regex : ^[0-9]{2}G[0-9]{5}$
+  2) Matricule ENSEIGNANT (personnel MINESUP / Fonction publique au Cameroun) :
+     - Ancien format SIGIPES / ANTILOPE (ex. G133656, P133657) :
+       Regex : ^[A-Z][0-9]{6}$
+     - Nouveau format AIGLES (reforme MINFOPRA 2025) : les matricules debutant
+       par une lettre sont desormais precedes du chiffre 1 puis des 6 chiffres.
+       Regex : ^1[0-9]{6}$
+- Securite : un lien de verification par email institutionnel est obligatoire
+  avant l'activation du compte afin d'empecher toute usurpation de matricule
+  lors de l'inscription initiale.
+- Connexion via jetons JWT (access + refresh) avec mot de passe hache
+  (Argon2 / bcrypt) et controle RBAC cote serveur sur chaque route
+  (Depends(require_role(...))).
+
+B. Scan papier et numerisation via PaddleOCR (asynchrone)
+- Depuis le telephone (mode PWA avec capture="environment") ou par import
+  d'images (mobile ou PC), l'utilisateur envoie une ou plusieurs photos a
+  l'API FastAPI.
+- L'API enregistre la demande et renvoie immediatement un statut TRAITEMENT_OCR
+  (sans bloquer la requete HTTP).
+- Un worker asynchrone execute PaddleOCR, redresse/nettoie l'image, extrait le
+  texte et genere un PDF recherchable (origine "SCAN").
+- Le texte extrait est automatiquement indexe dans PostgreSQL pour la recherche
+  plein texte. Le front React suit l'avancement du traitement.
+
+C. Import de fichiers numeriques et controle d'integrite
+- Upload en streaming depuis DepotIndexation.jsx avec barre de progression.
+- Trois verifications strictes cote FastAPI avant stockage hors dossier public :
+  1) couple type de document / extension autorise (REGLE_TYPE_EXTENSION) et
+     controle du type MIME reel ;
+  2) plafond de taille fixe a 20 Mo ;
+  3) calcul de l'empreinte SHA-256 pour l'integrite et la detection de doublons.
+
+D. Creation directe de documents dans la plateforme
+- Un editeur integre dans React permet de rediger une fiche ou un compte-rendu.
+- FastAPI convertit le contenu en PDF cote serveur (origine "CREATION") et cree
+  la version initiale v1.
+
+E. Indexation et classement hierarchique (Explorateur)
+- Metadonnees obligatoires validees par Pydantic v2 : titre, type de document,
+  departement, filiere, axe/specialite, niveau, promotion, module/UE, annee
+  academique et visibilite.
+- L'ecran Explorateur.jsx affiche une navigation par departement -> filiere ->
+  axe -> niveau avec compteurs dynamiques selon les droits de l'utilisateur.
+
+F. Recherche multicritere plein texte
+- Endpoint GET /api/documents/search utilisant l'index plein texte PostgreSQL
+  (tsvector + index GIN en francais) sur le titre, la description et le texte
+  extrait par PaddleOCR, combine aux filtres (type, filiere, axe, niveau, date,
+  auteur, annee academique).
+- Cote React (Recherche.jsx) : saisie temporisee (useDebounce), pagination et
+  tri par pertinence ou par date.
+
+G. Versionnage et retour en arriere (rollback)
+- Chaque mise a jour cree une nouvelle entree horodatee dans VersionDocument
+  (numero incremental, auteur, commentaire, SHA-256) sans ecraser les
+  precedentes.
+- L'onglet Versions de ApercuVersions.jsx permet d'afficher l'historique,
+  telecharger une ancienne version ou restaurer une version anterieure
+  (mise a jour de id_version_courante).
+
+H. Workflow de validation differencie selon le role
+- Depot par un ETUDIANT : statut initial EN_ATTENTE -> entre dans la bannette
+  de validation du/des moderateur(s) du perimetre concerne.
+  * Le moderateur previsualise le document et choisit VALIDE ou REJETE (avec
+    motif obligatoire envoye a l'auteur).
+  * Verrou SQL FOR UPDATE lors de l'enregistrement de la decision afin d'eviter
+    toute double decision concurrente (titulaire + suppleant).
+  * Relance automatique apres un delai sans traitement et alerte au seuil de
+    3 rejets ou plus.
+- Depot par un ENSEIGNANT, un MODERATEUR ou un ADMINISTRATEUR :
+  * Publication DIRECTE au statut VALIDE, SANS passer par le controle d'un
+    moderateur.
+  * Badge visuel distinctif ("Officiel / Enseignant", "Moderateur" ou "Admin")
+    et journalisation obligatoire dans JournalActivite pour garantir la
+    tracabilite en cas d'erreur ou d'abus.
+
+I. Diffusion ciblee, annonces et partage WhatsApp
+- Alertes et annonces ciblees par classe, promotion, axe, filiere ou departement
+  (tables Annonce et Notification, envoyees via BackgroundTasks).
+- Generation d'un lien de partage rapide vers WhatsApp (wa.me/?text=...) apres
+  publication d'un document.
+
+J. Archivage logique et back-office d'administration
+- Archivage logique (statut ARCHIVE, sans suppression physique, consultable via
+  filtre dedie).
+- Interface React Admin dediee (FastAPI n'ayant pas d'admin natif) pour gerer
+  les nominations de moderateurs, les quotas, les perimetres modifiables, les
+  requetes de suppression, les avertissements/suspensions et JournalActivite.
+
+K. Interface responsive multi-supports (Mobile, Tablette & PC)
+- L'application React (Tailwind CSS) est concue en approche responsive complete
+  (mobile-first avec breakpoints sm / md / lg / xl) afin de fonctionner aussi
+  bien sur smartphone que sur tablette et ordinateur de bureau (PC).
+- Adaptation de la navigation selon la taille d'ecran :
+  * Mobile : barre de navigation inferieure (BottomNav), boutons tactiles,
+    declenchement direct de la camera pour le scan PaddleOCR.
+  * PC / Tablette : menu lateral fixe (sidebar), affichage multi-colonnes pour
+    l'explorateur et la recherche, visionneuse PDF large cote a cote avec les
+    metadonnees et l'historique des versions, et interface React Admin optimisee
+    pour les grands ecrans (tableaux pagines, gestion des quotas).
+
+L. Fonctionnalites secondaires prevues en V2 (hors MVP)
+- Assistant IA integre (resume et Q&A sur les PDF via le texte deja extrait
+  par PaddleOCR).
+- Bot Telegram pour rechercher et naviguer dans la GED via webhook.
+- IA moderateur en mode assiste (pre-filtrage et detection de doublons).
+
+
+3. LES 4 ROLES DU SYSTEME & REGLES DE GESTION
+--------------------------------------------------------------------------------
+1) ETUDIANT (profil public, matricule 24Gxxxxx)
+   - Consulte, recherche et telecharge les documents de son perimetre + publics.
+   - Depose, cree ou scanne (PaddleOCR) des documents : statut EN_ATTENTE
+     soumis obligatoirement au controle d'un moderateur.
+   - Modifie et versionne ses propres documents, et ajoute des commentaires.
+
+2) ENSEIGNANT (profil public, matricule MINESUP / AIGLES + email verifie)
+   - Herite des actions de base.
+   - Publie directement ses documents (statut VALIDE) SANS passer par le
+     controle du moderateur (badge Officiel + journalisation).
+   - Notifie et publie des annonces a un groupe cible (classe, promotion, axe,
+     filiere, departement).
+
+3) MODERATEUR (role attribue par l'administrateur, NON un profil d'inscription)
+   - Utilisateur existant nomme au role MODERATEUR par l'administrateur, qui
+     definit son perimetre d'action (PerimetreModerateur) et sa date de fin de
+     mandat (date_fin_mandat).
+   - L'administrateur peut MODIFIER dynamiquement son perimetre (changement de
+     niveau, d'axe, extension ou reduction) ou lui retirer le role a tout moment
+     sans supprimer son compte.
+   - Publie directement ses documents (statut VALIDE) SANS passer par le
+     controle d'un autre moderateur (badge Moderateur + journalisation).
+   - Dans son perimetre uniquement : valide ou rejette les depots etudiants
+     (motif obligatoire), avertit et suspend un utilisateur en cas de recidive,
+     suggere la suppression d'un document ou d'un compte a l'administrateur,
+     publie des annonces dans son perimetre.
+
+4) ADMINISTRATEUR
+   - Supervise l'ensemble de la plateforme via React Admin.
+   - Nomme les moderateurs dans la limite stricte des quotas par filiere/axe.
+   - Definit, modifie ou revoque le perimetre d'action et le mandat de chaque
+     moderateur nomme.
+   - Traite les requetes des moderateurs (suppressions de documents / comptes),
+     gere les commentaires, annonces et referentiels academiques.
+   - Consulte le journal des activites (JournalActivite) pour l'audit complet.
+
+
+4. QUOTAS DE MODERATEURS PAR FILIERE / AXE A L'ENSPD
+--------------------------------------------------------------------------------
+L'ENSPD comporte 2 troncs communs (Niv. 1 et 2) et 10 departements d'ingenierie.
+Certaines filieres se divisent en axes des la 3e annee, d'autres restent
+unifiees au Niveau 3 avant de se specialiser en 4e/5e annee (ou Master Pro).
+
+Structure de reference (source : enspd-udo.cm) :
+- Troncs communs (non divises, Niv. 1 & 2) :
+  * TCO (Tronc Commun Ingenieur) et SCO (Sciences de l'Ingenieur).
+- Filieres se divisant des la 3e annee :
+  * GIT (Genie Informatique & Telecommunications) :
+    - Niv. 3 : Genie Informatique, GL (Genie Logiciel), RT (Reseaux & Telecoms)
+    - Niv. 4/5 & Master Pro : SSI, MSI
+  * GESI (Genie Electrique et Systemes Intelligents) :
+    - Niv. 3 : GESI / IEE, Robotique Industrielle / ISA
+- Filieres se divisant en cycle specialite (Niv. 4/5 / options) :
+  * QHSEI (QN, HI, SI, EI)      * GPR (CI, BI, GPh)
+  * GCI (BCI, TPO)              * GM (CMP, CMT)
+  * GAM (ISM, IA)               * GMP (IO-CP, EN)
+  * GE (IPME, GFC)              * GP (CIM, TB)
+
+Regle de limitation (quota dynamique) retenue :
+1) Tronc commun (Niv. 1 ou Niv. 2) :
+   -> Max 2 a 3 moderateurs actifs par promotion et par tronc commun.
+2) Filiere non encore divisee a un niveau donne (ex. Niv. 3 unifie) :
+   -> Max 2 moderateurs actifs pour la promotion du niveau (titulaire + suppleant).
+3) Filiere divisee en axes/specialites (des la 3e, 4e ou 5e annee) :
+   -> Max 2 moderateurs actifs par axe et par niveau (titulaire + suppleant).
+   -> Option : 1 moderateur coordinateur au niveau Filiere.
+
+Mise en oeuvre FastAPI + PostgreSQL :
+- Colonne quota_max_moderateurs sur la structure cible (tronc commun/filiere/axe).
+- Colonnes id_axe (nullable), niveau (nullable) et date_fin_mandat sur
+  PerimetreModerateur.
+- Verification transactionnelle lors de POST /api/admin/moderateurs et
+  PATCH /api/admin/moderateurs/{id}/perimetre -> erreur HTTP 409 Conflict si le
+  quota est atteint.
+- Journalisation systematique de chaque nomination, modification de perimetre
+  ou revocation dans JournalActivite.
+================================================================================

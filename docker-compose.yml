@@ -1,0 +1,62 @@
+# GED ENSPD — Jalon 1 « Socle & Auth »
+# Trois services : db (PostgreSQL 16) + backend (FastAPI/uvicorn) + mailpit (SMTP de dev)
+# Aucun secret en dur : toutes les variables proviennent du fichier .env (voir .env.example)
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ged_enspd_db
+    environment:
+      POSTGRES_USER: ged_enspd
+      POSTGRES_PASSWORD: ged_enspd
+      POSTGRES_DB: ged_enspd
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ged_enspd -d ged_enspd"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: ged_enspd_backend
+    env_file: .env
+    environment:
+      # Dans le reseau compose, la base est le service "db" et Mailpit le service "mailpit".
+      DB_URL: postgresql+asyncpg://ged_enspd:ged_enspd@db:5432/ged_enspd
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    ports:
+      - "8000:8000"
+    volumes:
+      # Monte backend/ pour recharger le code sans reconstruire l'image
+      - ./backend:/app/backend
+      # Stockage binaire isole (jamais de dossier public)
+      - backend_storage:/app/backend/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: ged_enspd_mailpit
+    ports:
+      - "1025:1025" # SMTP de developpement
+      - "8025:8025" # Interface web : visualiser les e-mails de verification en local
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  backend_storage:

@@ -1,0 +1,455 @@
+/* Page « Connexion » (contrat ARCHITECTURE.md section 7) :
+ * - 2 onglets publics : Connexion / Inscription ;
+ * - à l'inscription, 2 profils publics uniquement : Étudiant / Enseignant
+ *   (jamais « Modérateur » — rôle attribué par l'administration) ;
+ * - validation client des regex matricules ENSPD (section 4.1) ;
+ * - AUCUN champ id_promotion / id_departement (optionnels côté back au Jalon 1,
+ *   ils ne sont pas affichés et pas envoyés dans le payload register) ;
+ * - gestion des erreurs uniformes {"code","message","details"} avec libellés UI dédiés :
+ *   422 matricule invalide, 409 doublon, 403 e-mail non vérifié, 401 identifiants,
+ *   réseau indisponible. Jamais undefined, [object Object] ni stack trace.
+ */
+
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { register as apiRegister } from '../api/auth.js';
+import Alerte from '../components/common/Alerte.jsx';
+import Logo from '../components/common/Logo.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import {
+  AIDE_MATRICULE,
+  PROFILS,
+  REGEX_EMAIL,
+  normaliserMatricule,
+  validerMatricule,
+} from '../utils/matricules.js';
+import {
+  estErreurDoublon,
+  estErreurEmailNonVerifie,
+  libelleErreur,
+} from '../utils/erreurs.js';
+
+const LIBELLES_PROFILES = {
+  ETUDIANT: 'Étudiant',
+  ENSEIGNANT: 'Enseignant',
+};
+
+const ICONE_ETUDIANT = (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+    <path d="M12 3 1.5 8.25 12 13.5l8.25-4.125v5.625h2.25V8.25L12 3Zm-6.75 9.72v3.53c0 1.55 3.02 2.81 6.75 2.81s6.75-1.26 6.75-2.81v-3.53L12 16.2l-6.75-3.48Z" />
+  </svg>
+);
+
+const ICONE_ENSEIGNANT = (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+    <path d="M6 3.75c-1.86 0-3.75.94-3.75 2.81v12c0 1.87 1.89 2.81 3.75 2.81h14.25v-2.25H6.09c-.94 0-1.84-.35-1.84-1.12s.9-1.12 1.84-1.12h14.16v-13.2H6V3.75Z" />
+  </svg>
+);
+
+export default function Connexion() {
+  const navigate = useNavigate();
+  const { connexion } = useAuth();
+  const [params] = useSearchParams();
+  const sessionExpiree = params.get('session') === 'expiree';
+
+  // Onglets : mode (Connexion / Inscription) puis profil d'inscription
+  const [mode, setMode] = useState('connexion');
+  const [profil, setProfil] = useState(PROFILS.ETUDIANT);
+
+  const [matricule, setMatricule] = useState('');
+  const [email, setEmail] = useState('');
+  const [nom, setNom] = useState('');
+  const [prenom, setPrenom] = useState('');
+  const [motDePasse, setMotDePasse] = useState('');
+
+  const [erreursChamps, setErreursChamps] = useState({});
+  const [erreurGlobale, setErreurGlobale] = useState(null); // {libelle, doublon, emailNonVerifie}
+  const [succesInscription, setSuccesInscription] = useState(null); // {role, message}
+  const [enCours, setEnCours] = useState(false);
+
+  const reinitialiserMessages = () => {
+    setErreursChamps({});
+    setErreurGlobale(null);
+  };
+
+  const changerMode = (nouveauMode) => {
+    setMode(nouveauMode);
+    reinitialiserMessages();
+  };
+
+  const changerProfil = (nouveauProfil) => {
+    setProfil(nouveauProfil);
+    setMatricule('');
+    reinitialiserMessages();
+  };
+
+  /* ----------------------------- Connexion ----------------------------- */
+  async function soumettreConnexion(evenement) {
+    evenement.preventDefault();
+    reinitialiserMessages();
+    const matriculeNormalise = normaliserMatricule(matricule);
+    const champs = {};
+    if (!matriculeNormalise) champs.matricule = 'Le matricule est obligatoire.';
+    if (!motDePasse) champs.motDePasse = 'Le mot de passe est obligatoire.';
+    if (Object.keys(champs).length > 0) {
+      setErreursChamps(champs);
+      return;
+    }
+    setEnCours(true);
+    try {
+      await connexion({ matricule: matriculeNormalise, mot_de_passe: motDePasse });
+      navigate('/', { replace: true });
+    } catch (erreur) {
+      setErreurGlobale({
+        libelle: libelleErreur(erreur),
+        doublon: false,
+        emailNonVerifie: estErreurEmailNonVerifie(erreur),
+      });
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  /* ---------------------------- Inscription ---------------------------- */
+  async function soumettreInscription(evenement) {
+    evenement.preventDefault();
+    reinitialiserMessages();
+    const matriculeNormalise = normaliserMatricule(matricule);
+    const champs = {};
+
+    const erreurMatricule = validerMatricule(matriculeNormalise, profil);
+    if (erreurMatricule) champs.matricule = erreurMatricule;
+
+    if (!email.trim()) {
+      champs.email = "L'adresse e-mail institutionnelle est obligatoire.";
+    } else if (!REGEX_EMAIL.test(email.trim())) {
+      champs.email = "Adresse e-mail invalide (ex. prenom.nom@enspd-udo.cm).";
+    }
+    if (!nom.trim()) champs.nom = 'Le nom est obligatoire.';
+    if (!prenom.trim()) champs.prenom = 'Le prénom est obligatoire.';
+    if (motDePasse.length < 8) {
+      champs.motDePasse = 'Mot de passe : 8 caractères minimum.';
+    }
+
+    if (Object.keys(champs).length > 0) {
+      setErreursChamps(champs);
+      if (champs.matricule) {
+        setErreurGlobale({ libelle: champs.matricule, doublon: false, emailNonVerifie: false });
+      }
+      return;
+    }
+
+    setEnCours(true);
+    try {
+      // Payload EXACT : {matricule, email, nom, prenom, mot_de_passe} — rien d'autre.
+      // id_promotion / id_departement volontairement absents (optionnels au Jalon 1).
+      const utilisateurCree = await apiRegister({
+        matricule: matriculeNormalise,
+        email: email.trim().toLowerCase(),
+        nom: nom.trim(),
+        prenom: prenom.trim(),
+        mot_de_passe: motDePasse,
+      });
+      setSuccesInscription({
+        role: utilisateurCree?.role ?? profil,
+        message:
+          'Compte créé avec succès. Un e-mail de vérification vous a été envoyé : ouvrez le lien reçu pour activer votre compte (en dev, consultez Mailpit http://localhost:8025 ou les logs backend).',
+      });
+    } catch (erreur) {
+      // Erreur uniforme {status, code, message, details} déjà normalisée par client.js
+      setErreurGlobale({
+        libelle: libelleErreur(erreur),
+        doublon: estErreurDoublon(erreur),
+        emailNonVerifie: estErreurEmailNonVerifie(erreur),
+      });
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  const champClasse = (nomChamp) =>
+    erreursChamps[nomChamp] ? 'champ champ-erreur' : 'champ';
+
+  function ChampErreur({ nomChamp }) {
+    if (!erreursChamps[nomChamp]) return null;
+    return (
+      <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+        {erreursChamps[nomChamp]}
+      </p>
+    );
+  }
+
+  /* ------------------------------ Rendus ------------------------------ */
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire px-4 py-8">
+      <div className="mb-6 flex justify-center">
+        <Logo variante="clair" taille="lg" />
+      </div>
+
+      <div className="carte w-full max-w-md p-5 sm:p-7">
+        {sessionExpiree ? (
+          <div className="mb-4">
+            <Alerte type="info">Session expirée ou invalide — reconnectez-vous.</Alerte>
+          </div>
+        ) : null}
+
+        {succesInscription ? (
+          <div className="space-y-4">
+            <Alerte type="succes" titre="Inscription enregistrée">
+              <p>{succesInscription.message}</p>
+              <p className="mt-2">
+                Profil détecté via le matricule :{' '}
+                <strong>{LIBELLES_PROFILES[succesInscription.role] ?? succesInscription.role}</strong>.
+              </p>
+            </Alerte>
+            <Link to="/verification" className="btn-accent">
+              J'ai reçu le lien — vérifier mon e-mail
+            </Link>
+            <button
+              type="button"
+              className="btn-primaire"
+              onClick={() => {
+                setSuccesInscription(null);
+                changerMode('connexion');
+              }}
+            >
+              Ce compte existe déjà ? Se connecter
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Onglets Connexion / Inscription */}
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1" role="tablist">
+              {[
+                ['connexion', 'Connexion'],
+                ['inscription', 'Inscription'],
+              ].map(([valeur, libelle]) => (
+                <button
+                  key={valeur}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === valeur}
+                  onClick={() => changerMode(valeur)}
+                  className={`rounded-md px-3 py-2 text-sm font-semibold transition ${
+                    mode === valeur ? 'bg-white text-primaire shadow-sm' : 'text-slate-500 hover:text-primaire'
+                  }`}
+                >
+                  {libelle}
+                </button>
+              ))}
+            </div>
+
+            {mode === 'inscription' ? (
+              /* Profils publics : Étudiant / Enseignant uniquement (section 4.1) */
+              <div className="mt-4 grid grid-cols-2 gap-2" role="tablist" aria-label="Profil d'inscription">
+                {[
+                  [PROFILS.ETUDIANT, 'Étudiant', ICONE_ETUDIANT],
+                  [PROFILS.ENSEIGNANT, 'Enseignant', ICONE_ENSEIGNANT],
+                ].map(([valeur, libelle, icone]) => (
+                  <button
+                    key={valeur}
+                    type="button"
+                    role="tab"
+                    aria-selected={profil === valeur}
+                    onClick={() => changerProfil(valeur)}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
+                      profil === valeur
+                        ? 'border-accent bg-accent-pale text-accent'
+                        : 'border-slate-300 bg-white text-slate-600 hover:border-primaire'
+                    }`}
+                  >
+                    {icone}
+                    {libelle}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <h1 className="mt-5 text-lg font-bold text-slate-800">
+              {mode === 'connexion'
+                ? 'Accédez à votre espace documentaire'
+                : `Inscription — profil ${LIBELLES_PROFILES[profil]}`}
+            </h1>
+
+            {erreurGlobale ? (
+              <div className="mt-3">
+                <Alerte type="erreur" titre="Impossible de continuer">
+                  <p>{erreurGlobale.libelle}</p>
+                  {erreurGlobale.doublon ? (
+                    <button
+                      type="button"
+                      className="mt-2 inline-flex rounded-lg bg-primaire px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primaire-clair"
+                      onClick={() => changerMode('connexion')}
+                    >
+                      Ce compte existe déjà ? Se connecter
+                    </button>
+                  ) : null}
+                  {erreurGlobale.emailNonVerifie ? (
+                    <Link
+                      to="/verification"
+                      className="mt-2 inline-flex rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-clair"
+                    >
+                      Aller à l'écran de vérification
+                    </Link>
+                  ) : null}
+                </Alerte>
+              </div>
+            ) : null}
+
+            {mode === 'connexion' ? (
+              <form className="mt-4 space-y-4" onSubmit={soumettreConnexion} noValidate>
+                <div>
+                  <label className="etiquette" htmlFor="matricule-connexion">
+                    Matricule
+                  </label>
+                  <input
+                    id="matricule-connexion"
+                    className={champClasse('matricule')}
+                    value={matricule}
+                    onChange={(e) => setMatricule(e.target.value)}
+                    placeholder="24G00333, G133656 ou 1234567"
+                    autoComplete="username"
+                    autoCapitalize="characters"
+                  />
+                  <ChampErreur nomChamp="matricule" />
+                </div>
+                <div>
+                  <label className="etiquette" htmlFor="motdepasse-connexion">
+                    Mot de passe
+                  </label>
+                  <input
+                    id="motdepasse-connexion"
+                    type="password"
+                    className={champClasse('motDePasse')}
+                    value={motDePasse}
+                    onChange={(e) => setMotDePasse(e.target.value)}
+                    autoComplete="current-password"
+                  />
+                  <ChampErreur nomChamp="motDePasse" />
+                </div>
+                <button type="submit" className="btn-primaire" disabled={enCours}>
+                  {enCours ? 'Connexion en cours…' : 'Se connecter'}
+                </button>
+                <p className="text-center text-xs text-slate-500">
+                  Pas encore de compte ?{' '}
+                  <button
+                    type="button"
+                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    onClick={() => changerMode('inscription')}
+                  >
+                    Créer un compte
+                  </button>
+                </p>
+              </form>
+            ) : (
+              <form className="mt-4 space-y-4" onSubmit={soumettreInscription} noValidate>
+                <div>
+                  <label className="etiquette" htmlFor="matricule-inscription">
+                    Matricule
+                  </label>
+                  <input
+                    id="matricule-inscription"
+                    className={champClasse('matricule')}
+                    value={matricule}
+                    onChange={(e) => setMatricule(e.target.value)}
+                    placeholder={profil === PROFILS.ETUDIANT ? '24G00333' : 'G133656 ou 1234567'}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    aria-describedby="aide-matricule"
+                  />
+                  <p id="aide-matricule" className="mt-1 text-xs text-slate-500">
+                    {AIDE_MATRICULE[profil]}
+                  </p>
+                  <ChampErreur nomChamp="matricule" />
+                </div>
+                <div>
+                  <label className="etiquette" htmlFor="email-inscription">
+                    E-mail institutionnel
+                  </label>
+                  <input
+                    id="email-inscription"
+                    type="email"
+                    className={champClasse('email')}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="prenom.nom@enspd-udo.cm"
+                    autoComplete="email"
+                  />
+                  <ChampErreur nomChamp="email" />
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="etiquette" htmlFor="nom-inscription">
+                      Nom
+                    </label>
+                    <input
+                      id="nom-inscription"
+                      className={champClasse('nom')}
+                      value={nom}
+                      onChange={(e) => setNom(e.target.value)}
+                      autoComplete="family-name"
+                    />
+                    <ChampErreur nomChamp="nom" />
+                  </div>
+                  <div>
+                    <label className="etiquette" htmlFor="prenom-inscription">
+                      Prénom
+                    </label>
+                    <input
+                      id="prenom-inscription"
+                      className={champClasse('prenom')}
+                      value={prenom}
+                      onChange={(e) => setPrenom(e.target.value)}
+                      autoComplete="given-name"
+                    />
+                    <ChampErreur nomChamp="prenom" />
+                  </div>
+                </div>
+                <div>
+                  <label className="etiquette" htmlFor="motdepasse-inscription">
+                    Mot de passe
+                  </label>
+                  <input
+                    id="motdepasse-inscription"
+                    type="password"
+                    className={champClasse('motDePasse')}
+                    value={motDePasse}
+                    onChange={(e) => setMotDePasse(e.target.value)}
+                    autoComplete="new-password"
+                    aria-describedby="aide-motdepasse"
+                  />
+                  <p id="aide-motdepasse" className="mt-1 text-xs text-slate-500">
+                    8 caractères minimum.
+                  </p>
+                  <ChampErreur nomChamp="motDePasse" />
+                </div>
+                <button type="submit" className="btn-accent" disabled={enCours}>
+                  {enCours ? 'Inscription en cours…' : 'Créer mon compte'}
+                </button>
+                <p className="text-center text-xs text-slate-500">
+                  Le profil est détecté automatiquement via le matricule. Aucun champ promotion /
+                  département n'est requis au Jalon 1. Le rôle « Modérateur » est attribué par
+                  l'administration, jamais à l'inscription.
+                </p>
+                <p className="text-center text-xs text-slate-500">
+                  Déjà inscrit ?{' '}
+                  <button
+                    type="button"
+                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    onClick={() => changerMode('connexion')}
+                  >
+                    Se connecter
+                  </button>
+                </p>
+              </form>
+            )}
+          </>
+        )}
+      </div>
+
+      <p className="mt-5 text-center text-xs text-white/70">
+        GED ENSPD — École Nationale Supérieure Polytechnique de Douala, Université de Douala
+      </p>
+    </div>
+  );
+}

@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     storage_path: str = "backend/storage"
     max_upload_octets: int = 20 * 1024 * 1024  # 20 Mo (contrat section 4.3)
 
+    # ---- OCR (worker asynchrone, Jalon 2) ----
+    # MOCK : moteur de simulation (dev/tests, ~2 s, texte + PDF factices) ;
+    # PADDLE : moteur reel, extras OPTIONNELS -> pip install -e ".[ocr]" (jamais en base deps).
+    ocr_engine: str = "MOCK"
+    ocr_lang: str = "fr"
+    ocr_worker_concurrency: int = 2
+
     # ---- CORS ----
     cors_origins: str = "http://localhost:5173"  # origines separees par des virgules
 

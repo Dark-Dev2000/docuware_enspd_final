@@ -1,7 +1,7 @@
 [project]
 name = "ged-enspd-backend"
-version = "0.1.0"
-description = "GED ENSPD — API FastAPI (Socle & Auth), conforme au contrat ARCHITECTURE.md"
+version = "0.2.0"
+description = "GED ENSPD — API FastAPI (Jalon 2 : Dépôt, Scan OCR & Explorateur), conforme au contrat ARCHITECTURE.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
@@ -16,11 +16,28 @@ dependencies = [
     # passlib est interdit (abandonne, casse sur Python recent).
     "pwdlib[argon2]>=0.2",
     "python-magic>=0.4.27",
+    # multipart/form-data des depots (POST /documents, POST /ocr/scan)
+    "python-multipart>=0.0.9",
+    # Creation directe : Markdown/HTML -> PDF A4 cote serveur (xhtml2pdf = pur Python)
+    "xhtml2pdf>=0.2.16",
+    "markdown>=3.6",
     "httpx>=0.27",
     "greenlet>=3.0",
     "pytest>=8.0",
     "pytest-asyncio>=1.0",
 ]
+
+[project.optional-dependencies]
+# Moteur OCR REEL (production) : pip install -e ".[ocr]" — JAMAIS dans les deps de base ;
+# OCR_ENGINE=MOCK reste le defaut dev/tests et l'API ne casse jamais si ces extras sont absents.
+ocr = [
+    "paddleocr>=2.7",
+    "paddlepaddle>=2.6",
+]
+
+[project.scripts]
+# Console script equivalent a `python -m app.tasks.ocr_worker` (service compose `worker`)
+ocr-worker = "app.tasks.ocr_worker:main"
 
 [build-system]
 requires = ["setuptools>=68"]

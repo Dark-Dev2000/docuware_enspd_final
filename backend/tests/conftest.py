@@ -1,14 +1,17 @@
-"""Fixtures pytest Jalon 1 — GED ENSPD.
+"""Fixtures pytest — GED ENSPD (Jalons 1 + 2).
 
 Strategie :
 - Base de test PostgreSQL dediee (TEST_DB_URL ou localhost:5432/ged_enspd_test) ;
-- Recreee a chaque session puis migree avec `alembic upgrade head` (schema 0001 + seed ENSPD 0002),
-  comme en production ;
+- Recreee a chaque session puis migree avec `alembic upgrade head`
+  (schema 0001 + seed ENSPD 0002 + documents/OCR 0003), comme en production ;
 - Tables transactionnelles vides entre chaque test (le referentiel ENSPD reste intact) ;
-- Client httpx AsyncClient branche sur l'application ASGI reelle.
+- Client httpx AsyncClient branche sur l'application ASGI reelle ;
+- Fabrique de comptes verifies (register -> verify-email -> login) pour les tests RBAC.
 """
 import asyncio
+import logging
 import os
+import re
 import urllib.parse
 from pathlib import Path
 
@@ -18,6 +21,8 @@ from alembic.config import Config
 
 REPERTOIRE_BACKEND = Path(__file__).resolve().parents[1]
 
+MOT_DE_PASSE_TESTS = "MotDePasse#2026"
+
 # Base de test : TEST_DB_URL si fournie, sinon PostgreSQL sur localhost:5432
 # (compose : `docker compose exec backend pytest` — base ged_enspd_test creee par la fixture)
 URL_TEST = os.environ.get(
@@ -26,9 +31,24 @@ URL_TEST = os.environ.get(
 
 # Variables imposees AVANT tout import de app.* (aucun secret reel ici)
 os.environ["DB_URL"] = URL_TEST
-os.environ.setdefault("JWT_SECRET", "secret-pytest-jalon1-ged-enspd-tres-long-32-octets-minimum")
+os.environ.setdefault("JWT_SECRET", "secret-pytest-ged-enspd-tres-long-32-octets-minimum")
 os.environ.setdefault("DEV_LOG_VERIFICATION_LINK", "true")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:5173")
+os.environ.setdefault("STORAGE_PATH", str(REPERTOIRE_BACKEND / "storage"))
+os.environ.setdefault("OCR_ENGINE", "MOCK")
+os.environ.setdefault("OCR_LANG", "fr")
+os.environ.setdefault("OCR_WORKER_CONCURRENCY", "2")
+
+# Tables vides entre les tests : comptes + documents uniquement.
+# Les referentiels seedes par Alembic (departements, filieres, axes, promotions, modules,
+# types_document, extension, regle_type_extension) restent INTACTS.
+TABLES_TRANSACTIONNELLES = (
+    "document, version_document, ocr_job, utilisateur, perimetre_moderateur, journal_activite"
+)
+
+_MOTIF_JETON_VERIFICATION = re.compile(
+    r"token=([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)"
+)
 
 
 def _nom_base(url: str) -> str:
@@ -43,7 +63,7 @@ def _url_admin(url: str) -> str:
 
 @pytest.fixture(scope="session", autouse=True)
 def base_test_alembic():
-    """Recree la base de test puis applique les migrations Alembic (schema + seed ENSPD)."""
+    """Recree la base de test puis applique les migrations Alembic (schema + seeds ENSPD)."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -79,7 +99,7 @@ async def client():
 
     async with engine.begin() as connexion:
         await connexion.execute(
-            text("TRUNCATE utilisateur, perimetre_moderateur, journal_activite RESTART IDENTITY CASCADE")
+            text(f"TRUNCATE {TABLES_TRANSACTIONNELLES} RESTART IDENTITY CASCADE")
         )
 
     from httpx import ASGITransport, AsyncClient
@@ -89,3 +109,46 @@ async def client():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_http:
         yield client_http
+
+
+@pytest.fixture
+def creer_compte(client, caplog):
+    """Fabrique de comptes verifies : register -> verify-email -> login.
+
+    Retourne {"jeton", "entetes", "utilisateur", "refresh_token"} ; les champs
+    supplementaires (id_promotion, id_departement...) passent en kwargs.
+    """
+    async def _creer(matricule: str, email: str, **champs: object) -> dict:
+        with caplog.at_level(logging.WARNING, logger="ged_enspd.email"):
+            corps = {
+                "matricule": matricule,
+                "email": email,
+                "nom": "NDJANGO",
+                "prenom": "Ulrich",
+                "mot_de_passe": MOT_DE_PASSE_TESTS,
+            }
+            corps.update(champs)
+            reponse = await client.post("/api/auth/register", json=corps)
+            assert reponse.status_code == 201, reponse.text
+            jetons = _MOTIF_JETON_VERIFICATION.findall(
+                "\n".join(enregistrement.getMessage() for enregistrement in caplog.records)
+            )
+        assert jetons, "Aucun lien de verification n'a ete logue (DEV_LOG_VERIFICATION_LINK=true)."
+        caplog.clear()
+
+        reponse = await client.post("/api/auth/verify-email", json={"token": jetons[-1]})
+        assert reponse.status_code == 200, reponse.text
+
+        reponse = await client.post(
+            "/api/auth/login", json={"matricule": matricule, "mot_de_passe": MOT_DE_PASSE_TESTS}
+        )
+        assert reponse.status_code == 200, reponse.text
+        retour = reponse.json()
+        return {
+            "jeton": retour["access_token"],
+            "entetes": {"Authorization": f"Bearer {retour['access_token']}"},
+            "utilisateur": retour["utilisateur"],
+            "refresh_token": retour["refresh_token"],
+        }
+
+    return _creer

@@ -1,5 +1,5 @@
-# GED ENSPD — Jalon 1 « Socle & Auth »
-# Trois services : db (PostgreSQL 16) + backend (FastAPI/uvicorn) + mailpit (SMTP de dev)
+# GED ENSPD — Jalon 2 « Dépôt, Scan OCR & Explorateur »
+# Quatre services : db (PostgreSQL 16) + backend (FastAPI/uvicorn) + worker (OCR async) + mailpit (SMTP de dev)
 # Aucun secret en dur : toutes les variables proviennent du fichier .env (voir .env.example)
 
 services:
@@ -37,7 +37,7 @@ services:
     volumes:
       # Monte backend/ pour recharger le code sans reconstruire l'image
       - ./backend:/app/backend
-      # Stockage binaire isole (jamais de dossier public)
+      # Stockage binaire isole (jamais de dossier public) — PARTAGE avec le service worker
       - backend_storage:/app/backend/storage
     depends_on:
       db:
@@ -47,6 +47,28 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+
+  worker:
+    # Worker OCR asynchrone (Jalon 2) : consomme les jobs EN_COURS crees par POST /api/ocr/scan.
+    # OBLIGATOIRE : le MEME volume nomme que `backend`, monte au MEME chemin -> le worker lit
+    # les pages deposees par FastAPI et ecrit les PDF OCR generes au meme emplacement.
+    # En production avec le moteur reel : OCR_ENGINE=PADDLE + `pip install -e ".[ocr]"`.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: ged_enspd_worker
+    env_file: .env
+    environment:
+      DB_URL: postgresql+asyncpg://ged_enspd:ged_enspd@db:5432/ged_enspd
+    command: python -m app.tasks.ocr_worker
+    volumes:
+      - ./backend:/app/backend
+      # Meme volume que backend : le flux OCR casse sans ce partage (fichier introuvable cote worker)
+      - backend_storage:/app/backend/storage
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   mailpit:

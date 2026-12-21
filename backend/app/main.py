@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as HTTPExceptionStarlette
 
-from app.api.routers import auth
+from app.api.routers import auth, documents, ocr, referentiels, versions
 from app.core.config import get_settings
 
 logger = logging.getLogger("ged_enspd")
@@ -36,6 +36,10 @@ app.add_middleware(
 )
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(referentiels.router, prefix="/api")
+app.include_router(documents.router, prefix="/api")
+app.include_router(ocr.router, prefix="/api")
+app.include_router(versions.router, prefix="/api")
 
 _CODES_PAR_STATUT = {
     400: "REQUETE_INVALIDE",

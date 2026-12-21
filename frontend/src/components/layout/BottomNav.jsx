@@ -1,6 +1,6 @@
 /* BottomNav mobile (< 768px) — contrat ARCHITECTURE.md section 7.
- * Placeholder du Jalon 1 : seul « Accueil » est navigable ; les autres entrées
- * (Explorateur, Dépôt, Profil) annoncent les jalons suivants sans inventer de route.
+ * Jalon 2 : « Explorateur » et « Dépôt » sont navigables ; « Profil » reste
+ * annoncé pour le Jalon 4 sans inventer de route.
  */
 
 import { NavLink } from 'react-router-dom';
@@ -9,7 +9,7 @@ const ONGLETS = [
   {
     label: 'Accueil',
     to: '/',
-    actif: true,
+    end: true,
     icone: (
       <svg viewBox="0 0 20 20" className="h-6 w-6" fill="currentColor" aria-hidden="true">
         <path d="M10 2.5 3 8v9h5v-5h4v5h5V8l-7-5.5Z" />
@@ -18,7 +18,7 @@ const ONGLETS = [
   },
   {
     label: 'Explorateur',
-    aVenir: 'Jalon 2',
+    to: '/explorateur',
     icone: (
       <svg viewBox="0 0 20 20" className="h-6 w-6" fill="currentColor" aria-hidden="true">
         <path d="M4 4h12v3H4V4Zm0 4.5h8v3H4v-3Zm0 4.5h12v3H4v-3Z" />
@@ -27,7 +27,7 @@ const ONGLETS = [
   },
   {
     label: 'Dépôt',
-    aVenir: 'Jalon 2',
+    to: '/depot',
     icone: (
       <svg viewBox="0 0 20 20" className="h-6 w-6" fill="currentColor" aria-hidden="true">
         <path d="M10 3a1.5 1.5 0 0 1 1.5 1.5V8h3.5a1.5 1.5 0 1 1 0 3h-3.5v3.5a1.5 1.5 0 1 1-3 0V11H5a1.5 1.5 0 1 1 0-3h3.5V4.5A1.5 1.5 0 0 1 10 3Z" />
@@ -54,10 +54,10 @@ export default function BottomNav() {
       <ul className="grid grid-cols-4">
         {ONGLETS.map((onglet) => (
           <li key={onglet.label}>
-            {onglet.actif ? (
+            {onglet.to ? (
               <NavLink
                 to={onglet.to}
-                end
+                end={onglet.end}
                 className={({ isActive }) =>
                   `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
                     isActive ? 'text-primaire' : 'text-slate-500'

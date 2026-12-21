@@ -1,8 +1,9 @@
-/* Page d'accueil authentifiée (Jalon 1) : profil courant issu de GET /api/auth/me,
- * rôle et périmètres actifs si MODERATEUR. Les fonctionnalités documentaires
- * arrivent aux jalons 2 à 4 (aucune route API inventée ici).
+/* Page d'accueil authentifiée (Jalon 2) : profil courant issu de GET /api/auth/me,
+ * rôle et périmètres actifs si MODERATEUR, et actions rapides vers l'Explorateur
+ * et le Dépôt (Jalon 2 « Dépôt, Scan OCR & Explorateur »).
  */
 
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const LIBELLES_ROLES = {
@@ -94,13 +95,44 @@ export default function Accueil() {
         </div>
       ) : null}
 
+      {/* Actions rapides Jalon 2 : Explorateur + Dépôt */}
+      <div className="carte p-6">
+        <h2 className="text-base font-bold text-slate-800">Actions rapides</h2>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Link
+            to="/explorateur"
+            className="flex items-center gap-3 rounded-lg border border-primaire/30 bg-primaire-pale px-4 py-3 transition hover:border-primaire hover:shadow-sm"
+          >
+            <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-primaire" fill="currentColor" aria-hidden="true">
+              <path d="M4 4h12v3H4V4Zm0 4.5h8v3H4v-3Zm0 4.5h12v3H4v-3Z" />
+            </svg>
+            <span>
+              <span className="block text-sm font-semibold text-primaire">Explorer la GED</span>
+              <span className="text-xs text-slate-600">
+                Documents par département, filière, axe et promotion
+              </span>
+            </span>
+          </Link>
+          <Link
+            to="/depot"
+            className="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent-pale px-4 py-3 transition hover:border-accent hover:shadow-sm"
+          >
+            <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-accent" fill="currentColor" aria-hidden="true">
+              <path d="M10 3a1.5 1.5 0 0 1 1.5 1.5V8h3.5a1.5 1.5 0 1 1 0 3h-3.5v3.5a1.5 1.5 0 1 1-3 0V11H5a1.5 1.5 0 1 1 0-3h3.5V4.5A1.5 1.5 0 0 1 10 3Z" />
+            </svg>
+            <span>
+              <span className="block text-sm font-semibold text-accent">Déposer un document</span>
+              <span className="text-xs text-slate-600">
+                Fichier, scan OCR ou rédaction Markdown
+              </span>
+            </span>
+          </Link>
+        </div>
+      </div>
+
       <div className="carte border-dashed p-6">
         <h2 className="text-base font-bold text-slate-800">Prochaines étapes</h2>
         <ul className="mt-3 space-y-2 text-sm text-slate-600">
-          <li className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-            <span><strong>Jalon 2</strong> — Dépôt de documents, scan OCR et Explorateur.</span>
-          </li>
           <li className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
             <span><strong>Jalon 3</strong> — Modération, versions et recherche plein texte.</span>

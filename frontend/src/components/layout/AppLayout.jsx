@@ -1,6 +1,7 @@
 /* Layout applicatif authentifié : Sidebar PC/tablette (>= 768px) + BottomNav
  * mobile (< 768px), en-tête utilisateur et zone de contenu (Outlet).
  * Couleurs institutionnelles ENSPD : primaire #00355F, accents #0F766E.
+ * Jalon 2 : Explorateur + Dépôt & Indexation livrés.
  */
 
 import { Outlet } from 'react-router-dom';
@@ -29,7 +30,7 @@ export default function AppLayout() {
             </div>
             <div className="hidden md:block">
               <p className="text-sm font-semibold text-slate-800">Espace documentaire</p>
-              <p className="text-xs text-slate-500">Jalon 1 — Socle & Authentification</p>
+              <p className="text-xs text-slate-500">Jalon 2 — Dépôt, Scan OCR &amp; Explorateur</p>
             </div>
             {utilisateur ? (
               <div className="flex items-center gap-3">

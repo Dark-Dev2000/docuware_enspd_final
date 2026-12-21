@@ -1,7 +1,7 @@
 /* Sidebar PC / tablette (>= 768px) — contrat ARCHITECTURE.md section 7.
- * Placeholder du Jalon 1 : seuls « Accueil » est actif ; les autres entrées
- * correspondent aux jalons suivants (Explorateur, Recherche, Dépôt, Modération,
- * Administration) et sont présentées comme à venir — aucune route inventée.
+ * Jalon 2 : « Explorateur » et « Dépôt & Indexation » sont des NavLink actifs ;
+ * Bannière de validation (Jalon 3) et Administration (Jalon 4) restent des
+ * placeholders — aucune route inventée.
  */
 
 import { NavLink } from 'react-router-dom';
@@ -15,9 +15,12 @@ const LIBELLES_ROLES = {
   ADMINISTRATEUR: 'Administrateur',
 };
 
+const CLASSES_LIEN = ({ isActive }) =>
+  `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+    isActive ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'
+  }`;
+
 const ENTREES_A_VENIR = [
-  { label: 'Explorateur', jalon: 'Jalon 2' },
-  { label: 'Dépôt & Indexation', jalon: 'Jalon 2' },
   { label: 'Bannière de validation', jalon: 'Jalon 3' },
   { label: 'Administration', jalon: 'Jalon 4' },
 ];
@@ -45,6 +48,26 @@ export default function Sidebar() {
             <path d="M10 2.5 3 8v9h5v-5h4v5h5V8l-7-5.5Z" />
           </svg>
           Accueil
+        </NavLink>
+
+        <NavLink
+          to="/explorateur"
+          className={CLASSES_LIEN}
+        >
+          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+            <path d="M4 4h12v3H4V4Zm0 4.5h8v3H4v-3Zm0 4.5h12v3H4v-3Z" />
+          </svg>
+          Explorateur
+        </NavLink>
+
+        <NavLink
+          to="/depot"
+          className={CLASSES_LIEN}
+        >
+          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+            <path d="M10 3a1.5 1.5 0 0 1 1.5 1.5V8h3.5a1.5 1.5 0 1 1 0 3h-3.5v3.5a1.5 1.5 0 1 1-3 0V11H5a1.5 1.5 0 1 1 0-3h3.5V4.5A1.5 1.5 0 0 1 10 3Z" />
+          </svg>
+          Dépôt &amp; Indexation
         </NavLink>
 
         {ENTREES_A_VENIR.map((entree) => (

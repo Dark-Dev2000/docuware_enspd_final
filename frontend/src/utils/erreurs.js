@@ -22,6 +22,34 @@ export function libelleErreur(erreur) {
   }
 
   switch (status) {
+    case 413:
+      // JSON uniforme FICHIER_TROP_VOLUMINEUX (dépôt / scan)
+      return 'Fichier trop volumineux — 20 Mo maximum.';
+
+    case 415: {
+      // JSON uniforme TYPE_NON_AUTORISE : complété par le couple type <-> extension
+      // - extension hors type : details.extensions_autorisees (liste du back) ;
+      // - MIME réel != extension (ex. JPEG renommé .pdf) : details.mime_detecte /
+      //   details.extension_declaree — le contrôle MIME est serveur (libmagic).
+      const autorisees = Array.isArray(erreur?.details?.extensions_autorisees)
+        ? erreur.details.extensions_autorisees
+        : [];
+      const liste = autorisees.length
+        ? ` Extensions autorisées pour ce type de document : ${autorisees.map((e) => `.${String(e).toLowerCase()}`).join(', ')}.`
+        : '';
+      const mimeDetecte = erreur?.details?.mime_detecte;
+      const extensionDeclaree = erreur?.details?.extension_declaree;
+      const incoherence =
+        mimeDetecte && extensionDeclaree
+          ? ` Le type réel du fichier est ${mimeDetecte} alors que l'extension déclarée est .${String(extensionDeclaree).toLowerCase()} — renommez le fichier avec sa vraie extension.`
+          : '';
+      return `Type de fichier non autorisé pour ce type de document.${liste}${incoherence}`;
+    }
+
+    case 404:
+      // JSON uniforme INTROUVABLE (référentiel, document, version, fichier manquant)
+      return 'Référence inconnue — rechargez la page.';
+
     case 422:
       if (code === 'MATRICULE_INVALIDE') {
         return `Matricule invalide — vérifiez le format. ${EXEMPLES}`;
@@ -38,7 +66,10 @@ export function libelleErreur(erreur) {
       if (code === 'COMPTE_SUSPENDU') {
         return "Votre compte est suspendu. Contactez l'administration de la plateforme.";
       }
-      return messageBack || 'Accès refusé.';
+      if (code === 'ACCES_REFUSE' || !messageBack) {
+        return 'Accès refusé.';
+      }
+      return messageBack;
 
     case 401:
       if (code === 'IDENTIFIANTS_INVALIDE' || code === 'IDENTIFIANTS_INVALIDES') {
@@ -64,6 +95,25 @@ export function estErreurDoublon(erreur) {
     Number(erreur?.status) === 409 ||
     ['MATRICULE_DEJA_UTILISE', 'EMAIL_DEJA_UTILISE', 'CONFLIT_DOUBLON'].includes(erreur?.code)
   );
+}
+
+/**
+ * 422 VALIDATION_ERROR : erreurs champ par champ à partir de details[]
+ * (le back renvoie details = [{champ, message}, ...]).
+ * @returns {Array<{champ: string, message: string}>} vide si rien d'exploitable
+ */
+export function erreursChamps(erreur) {
+  const details = erreur?.details;
+  if (!Array.isArray(details)) return [];
+  return details
+    .filter(
+      (item) =>
+        item && typeof item === 'object' && item.message && String(item.message).trim() !== ''
+    )
+    .map((item) => ({
+      champ: typeof item.champ === 'string' ? item.champ : '',
+      message: String(item.message),
+    }));
 }
 
 export function estErreurEmailNonVerifie(erreur) {

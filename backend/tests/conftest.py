@@ -39,12 +39,14 @@ os.environ.setdefault("OCR_ENGINE", "MOCK")
 os.environ.setdefault("OCR_LANG", "fr")
 os.environ.setdefault("OCR_WORKER_CONCURRENCY", "2")
 
-# Tables vides entre les tests : comptes + documents + moderation + notifications.
+# Tables vides entre les tests : comptes + documents + moderation + notifications
+# + admin/alertes/annonces (Jalon 4).
 # Les referentiels seedes par Alembic (departements, filieres, axes, promotions, modules,
 # types_document, extension, regle_type_extension) restent INTACTS.
 TABLES_TRANSACTIONNELLES = (
     "document, version_document, ocr_job, utilisateur, perimetre_moderateur, "
-    "journal_activite, validation, notification"
+    "journal_activite, validation, notification, requete_moderateur, "
+    "avertissement, annonce"
 )
 
 _MOTIF_JETON_VERIFICATION = re.compile(

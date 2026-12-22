@@ -13,6 +13,21 @@
  *                                   commentaire?  — 201 DocumentDepotResponse
  *   GET  /api/versions/{id}/download?inline=true|false   Bearer + réponse blob
  *
+ * Jalon 3 « Modération, Versions & Recherche » :
+ *   GET  /api/documents/search      query : q (1-200), id_filiere, id_axe, niveau,
+ *                                   id_type, annee, include_archived, tri
+ *                                   (PERTINENCE|DATE), page, page_size
+ *                                   -> RechercheResponse {resultats: {items (fiche résumée
+ *                                      PLUS extrait : TEXTE BRUT surligné entre [crochets]),
+ *                                      total, page, page_size}, tri}
+ *   POST /api/documents/{id}/versions   multipart : fichier, commentaire? — AUCUN autre
+ *                                   champ (les métadonnées ne changent pas)
+ *                                   -> 201 DocumentDepotResponse ; 409 DOUBLON_VERSION si
+ *                                      le SHA-256 existe déjà pour CE document
+ *   POST /api/documents/{id}/rollback/{version_id}   -> RollbackResponse {id_document,
+ *                                   id_version_courante, numero_version, statut_document}
+ *                                   (réservé à l'auteur du document ou à un administrateur)
+ *
  * AUCUN autre champ : annee_academique est déduite par le back de la promotion,
  * badge_source est déduit du rôle. Le Bearer est ajouté par l'interceptor de
  * client.js (refresh 401 unique préservé).
@@ -105,4 +120,46 @@ export function telecharger(idVersion, inline = false) {
         nomDepuisContentDisposition(reponse.headers?.['content-disposition']) ||
         `document-${idVersion}.pdf`,
     }));
+}
+
+/* ------------------------------------------------------------------ *
+ *  Jalon 3 — recherche plein texte, versions et rollback              *
+ * ------------------------------------------------------------------ */
+
+/** Recherche plein texte : q + filtres référentiels + tri + pagination. */
+export function rechercher(params = {}) {
+  // on n'envoie que les filtres réellement définis (Query optionnels du back)
+  const requete = {};
+  for (const [cle, valeur] of Object.entries(params)) {
+    if (valeur !== undefined && valeur !== null && valeur !== '') {
+      requete[cle] = valeur;
+    }
+  }
+  return client
+    .get('/documents/search', { params: requete })
+    .then((reponse) => reponse.data); // -> RechercheResponse
+}
+
+/**
+ * Ajoute une nouvelle version du contenu d'un document (auteur ou administrateur).
+ * FormData multipart EXACT : fichier + commentaire? — les métadonnées ne changent pas.
+ */
+export function ajouterVersion(idDocument, formData, onUploadProgress) {
+  return client
+    .post(`/documents/${idDocument}/versions`, formData, {
+      timeout: 120000,
+      onUploadProgress: (evenement) => {
+        if (typeof onUploadProgress === 'function' && evenement.total) {
+          onUploadProgress(Math.round((evenement.loaded / evenement.total) * 100));
+        }
+      },
+    })
+    .then((reponse) => reponse.data); // 201 -> DocumentDepotResponse
+}
+
+/** Restaure une version antérieure comme version courante (aucun fichier supprimé). */
+export function restaurer(idDocument, idVersion) {
+  return client
+    .post(`/documents/${idDocument}/rollback/${idVersion}`, undefined, { timeout: 30000 })
+    .then((reponse) => reponse.data); // -> RollbackResponse
 }

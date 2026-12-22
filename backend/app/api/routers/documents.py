@@ -1,6 +1,8 @@
-"""Routes Documents du contrat (section 6, Jalon 2) :
+"""Routes Documents du contrat (section 6, Jalons 2-4) :
 POST /documents (upload multipart streaming), POST /documents/create (Markdown/HTML -> PDF),
-GET /documents/explorer (compteurs + listes filtree selon droits), GET /documents/{id} (fiche).
+GET /documents/explorer (compteurs + listes filtree selon droits), GET /documents/{id} (fiche,
+avec lien_whatsapp — extension de contrat validee), POST /documents/{id}/archive (Jalon 4 :
+archivage LOGIQUE par le staff).
 
 REGLE DE VISIBILITE JALON 2 (serveur, testee, appliquee aussi a la fiche et au telechargement) :
 - ADMINISTRATEUR / ENSEIGNANT / MODERATEUR -> tout ;
@@ -9,17 +11,24 @@ REGLE DE VISIBILITE JALON 2 (serveur, testee, appliquee aussi a la fiche et au t
 - FILIERE et RESTREINT : reserves au staff + a l'auteur au Jalon 2 ;
 - les statuts TRAITEMENT_OCR et EN_ATTENTE d'AUTRES utilisateurs ne sont jamais visibles
   d'un etudiant. (Le filtrage fin par perimetre moderateur arrive au Jalon 3.)
+REGLE JALON 4 (cohérence archivage, testee) : un document ARCHIVE reste accessible a l'AUTEUR
+et au STAFF seulement — un autre etudiant recoit 404 INTROUVABLE (pas de fuite d'existence) ;
+l'explorateur exclut ARCHIVE de TOUS les compteurs, la recherche l'exclut deja par defaut
+(include_archived=false, Jalon 3).
 """
 import logging
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, NamedTuple
+from urllib.parse import quote
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import charger_perimetres_en_mandat, get_current_user, get_db, require_role
+from app.api.routers.moderation import couvre_document
 from app.core.errors import ErreurAPI
 from app.models.academic import Axe, Departement, Filiere, Module, Promotion
 from app.models.audit import JournalActivite
@@ -36,6 +45,7 @@ from app.models.document import (
     VisibiliteDocument,
 )
 from app.models.utilisateur import RoleUtilisateur, Utilisateur
+from app.schemas.admin import ArchiveBody, ArchiveResponse
 from app.schemas.document import (
     AuteurRef,
     AxeRef,
@@ -59,6 +69,7 @@ from app.schemas.document import (
     VersionDepotRef,
     VersionFicheRef,
 )
+from app.models.moderation import Notification
 from app.schemas.moderation import RollbackResponse
 from app.services import pdf_service, storage
 
@@ -290,9 +301,24 @@ async def _verifier_acces(
 ) -> None:
     """403 ACCES_REFUSE si le document n'est pas visible par l'utilisateur courant.
 
+    Jalon 4 (archivage) : un document ARCHIVE reste accessible a l'AUTEUR et au STAFF
+    seulement — un autre etudiant recoit 404 INTROUVABLE (pas de fuite d'existence,
+    teste). Verifie AVANT la regle de visibilite generale (403).
+
     Departement effectif du document (miroir Python de la derivation SQL de l'explorateur) :
     axe du document -> filiere, sinon axe du module -> filiere, sinon filiere du module.
     """
+    if (
+        document.statut == StatutDocument.ARCHIVE
+        and utilisateur.role not in ROLES_PUBLICATION_DIRECTE
+        and document.id_auteur != utilisateur.id
+    ):
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Ce document n'existe pas.",
+            details={"id_document": document.id},
+        )
     filiere_axe = None
     filiere_module = None
     module = document.module_ref
@@ -625,6 +651,9 @@ async def explorer_documents(
     visibilite = _condition_visibilite_sql(utilisateur_courant, derivation)
     if visibilite is not None:
         conditions.append(visibilite)
+    # Jalon 4 (cohérence archivage) : l'explorateur exclut ARCHIVE de TOUS les compteurs
+    # (la fiche reste accessible à l'auteur et au staff ; la recherche l'exclut par défaut).
+    conditions.append(Document.statut != StatutDocument.ARCHIVE)
 
     if id_departement is not None:
         conditions.append(departement_effectif == id_departement)
@@ -910,6 +939,9 @@ async def lire_document(
     await _verifier_acces(db, document, utilisateur_courant)
 
     versions = sorted(document.versions, key=lambda v: v.numero_version)
+    # Jalon 4 — extension de contrat validée par l'Architecte : lien de partage WhatsApp
+    # construit cote serveur (le front l'utilise tel quel pour « Partager sur WhatsApp »).
+    lien_whatsapp = f"https://wa.me/?text={quote(document.titre, safe='')}"
     return DocumentFicheResponse(
         id=document.id,
         titre=document.titre,
@@ -928,6 +960,84 @@ async def lire_document(
         axe=AxeRef.model_validate(document.axe_ref) if document.axe_ref is not None else None,
         auteur=AuteurRef.model_validate(document.auteur),
         versions=[VersionFicheRef.model_validate(v) for v in versions],
+        lien_whatsapp=lien_whatsapp,
+    )
+
+
+# ------------------------------------------------------------------ POST /documents/{id}/archive (Jalon 4)
+@router.post(
+    "/{id_document}/archive",
+    response_model=ArchiveResponse,
+    summary="Archivage LOGIQUE par le staff : statut ARCHIVE, versions inchangees, aucun fichier supprime",
+)
+async def archiver_document(
+    id_document: int,
+    payload: ArchiveBody | None = None,
+    utilisateur_courant: Utilisateur = Depends(
+        require_role(RoleUtilisateur.MODERATEUR, RoleUtilisateur.ADMINISTRATEUR)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> ArchiveResponse:
+    document = await db.get(Document, id_document)
+    if document is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Ce document n'existe pas.",
+            details={"id_document": id_document},
+        )
+
+    # Perimetre : l'ADMINISTRATEUR n'est JAMAIS hors perimetre ; le MODERATEUR doit
+    # couvrir le document (miroir couvre_document, regles Jalon 3 — perimetres EN MANDAT).
+    if utilisateur_courant.role == RoleUtilisateur.MODERATEUR:
+        perimetres = await charger_perimetres_en_mandat(db, utilisateur_courant.id)
+        if not await couvre_document(db, perimetres, document):
+            raise ErreurAPI(
+                status_code=403,
+                code="HORS_PERIMETRE",
+                message="Ce document est hors de votre perimetre de moderation.",
+                details={"id_document": document.id},
+            )
+
+    if document.statut == StatutDocument.ARCHIVE:
+        raise ErreurAPI(
+            status_code=409,
+            code="DEJA_ARCHIVEE",
+            message="Ce document est deja archive.",
+            details={"id_document": document.id},
+        )
+
+    motif = payload.motif if payload is not None else None
+    document.statut = StatutDocument.ARCHIVE  # versions INCHANGEES, aucun fichier supprime
+
+    # Notification OBLIGATOIRE a l'auteur (titre contractuel « Document archivé : {titre} »)
+    db.add(
+        Notification(
+            id_destinataire=document.id_auteur,
+            type="ARCHIVAGE",
+            titre=f"Document archivé : {document.titre}"[:200],
+            contenu=motif,
+            id_document=document.id,
+        )
+    )
+    # Journalisation OBLIGATOIRE (contrat section 5.8)
+    db.add(
+        JournalActivite(
+            id_utilisateur=utilisateur_courant.id,
+            action="ARCHIVAGE_DOCUMENT",
+            details={
+                "id_document": document.id,
+                "motif": motif,
+                "id_moderateur": utilisateur_courant.id,
+            },
+        )
+    )
+    await db.commit()
+    await db.refresh(document)
+    return ArchiveResponse(
+        id=document.id,
+        statut=document.statut.value,
+        date_archive=datetime.now(timezone.utc),
     )
 
 

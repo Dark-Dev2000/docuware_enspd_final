@@ -126,3 +126,10 @@ def downgrade() -> None:
     op.drop_table('promotion')
     op.drop_table('departement')
     # ### end Alembic commands ###
+    # Enums natifs du schema initial (correctif architecte — round-trip complet
+    # 0001->0005->base->0001) : PostgreSQL conserve les types enum meme apres le
+    # drop des tables qui les portaient ; sans ce bloc, le re-upgrade echoue avec
+    # DuplicateObjectError sur role_utilisateur. Miroir des downgrades 0003/0004/0005.
+    op.execute("DROP TYPE IF EXISTS role_utilisateur")
+    op.execute("DROP TYPE IF EXISTS statut_compte")
+    op.execute("DROP TYPE IF EXISTS type_perimetre")

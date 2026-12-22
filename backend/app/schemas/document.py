@@ -117,7 +117,11 @@ class VersionFicheRef(BaseModel):
 
 
 class DocumentFicheResponse(BaseModel):
-    """Fiche complete de GET /documents/{id} : metadonnees + versions + auteur."""
+    """Fiche complete de GET /documents/{id} : metadonnees + versions + auteur.
+
+    Jalon 4 — EXTENSION DE CONTRAT VALIDEE PAR L'ARCHITECTE : `lien_whatsapp`
+    (https://wa.me/?text=<titre encode URL>) construit cote serveur pour le bouton
+    « Partager sur WhatsApp » du front."""
 
     id: int
     titre: str
@@ -136,6 +140,7 @@ class DocumentFicheResponse(BaseModel):
     axe: AxeRef | None
     auteur: AuteurRef
     versions: list[VersionFicheRef]
+    lien_whatsapp: str
 
 
 class DocumentResume(BaseModel):

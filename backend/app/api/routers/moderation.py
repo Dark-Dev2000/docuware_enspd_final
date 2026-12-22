@@ -1,6 +1,10 @@
-"""Routes Modération du contrat (section 6, Jalon 3) :
-GET /moderation/queue — file des documents EN_ATTENTE du périmètre du modérateur
-(ADMINISTRATEUR : tout), tri date_depot ASC (le plus ancien d'abord).
+"""Routes Modération du contrat (section 6, Jalons 3-4) :
+GET  /moderation/queue — file des documents EN_ATTENTE du périmètre du modérateur
+     (ADMINISTRATEUR : tout), tri date_depot ASC (le plus ancien d'abord).
+POST /moderation/requetes — (Jalon 4, route I) suggestion de suppression de DOCUMENT
+     ou de suspension de COMPTE à l'administration (MODERATEUR exclusivement).
+POST /moderation/avertissements — (Jalon 4, route J) avertir ou suspendre un
+     utilisateur en cas de récidive (MODERATEUR / ADMINISTRATEUR).
 
 RÈGLE DE PÉRIMÈTRE (serveur, testée) — un périmètre compte s'il est actif
 (actif=true ET date_fin_mandat nulle ou future, cf. charger_perimetres_en_mandat).
@@ -22,10 +26,28 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import charger_perimetres_en_mandat, get_db, require_role
+from app.api.routers.admin import _resume_cible
+from app.core.errors import ErreurAPI
 from app.models.academic import Axe, Filiere, Module, Promotion
+from app.models.audit import JournalActivite
 from app.models.document import Document, StatutDocument, VersionDocument
-from app.models.moderation import PerimetreModerateur, TypePerimetre
-from app.models.utilisateur import RoleUtilisateur, Utilisateur
+from app.models.moderation import (
+    Avertissement,
+    CibleRequete,
+    NatureAvertissement,
+    Notification,
+    PerimetreModerateur,
+    RequeteModerateur,
+    StatutRequete,
+    TypePerimetre,
+)
+from app.models.utilisateur import RoleUtilisateur, StatutCompte, Utilisateur
+from app.schemas.admin import (
+    AvertissementBody,
+    AvertissementResponse,
+    RequeteBody,
+    RequeteCreeeResponse,
+)
 from app.schemas.document import (
     AuteurRef,
     AxeRef,
@@ -243,3 +265,235 @@ async def file_moderation(
         )
 
     return QueueResponse(items=items, total=total, page=page, page_size=page_size)
+
+
+# ------------------------------------------------------------------ I. POST /moderation/requetes (Jalon 4)
+@router.post(
+    "/requetes",
+    response_model=RequeteCreeeResponse,
+    status_code=201,
+    summary="Suggestion à l'administration : suppression de DOCUMENT ou suspension de COMPTE (MODERATEUR exclusivement)",
+)
+async def suggerer_requete(
+    payload: RequeteBody,
+    utilisateur_courant: Utilisateur = Depends(require_role(RoleUtilisateur.MODERATEUR)),
+    db: AsyncSession = Depends(get_db),
+) -> RequeteCreeeResponse:
+    cible = CibleRequete(payload.cible)
+    if cible == CibleRequete.DOCUMENT:
+        vise = await db.get(Document, payload.id_cible)
+        if vise is None:
+            raise ErreurAPI(
+                status_code=404,
+                code="INTROUVABLE",
+                message="Le document vise n'existe pas.",
+                details={"id_document": payload.id_cible},
+            )
+    else:
+        vise = await db.get(Utilisateur, payload.id_cible)
+        if vise is None:
+            raise ErreurAPI(
+                status_code=404,
+                code="INTROUVABLE",
+                message="Le compte vise n'existe pas.",
+                details={"id_utilisateur": payload.id_cible},
+            )
+
+    # une seule requete EN_ATTENTE par modérateur sur la MÊME cible (409 sinon)
+    doublon = (
+        await db.scalar(
+            sa.select(sa.func.count(RequeteModerateur.id)).where(
+                RequeteModerateur.id_requerant == utilisateur_courant.id,
+                RequeteModerateur.cible == cible,
+                RequeteModerateur.id_cible == payload.id_cible,
+                RequeteModerateur.statut == StatutRequete.EN_ATTENTE,
+            )
+        )
+    ) or 0
+    if doublon > 0:
+        raise ErreurAPI(
+            status_code=409,
+            code="REQUETE_EXISTANTE",
+            message=(
+                "Vous avez deja une requete EN_ATTENTE sur cette cible : "
+                "attendez son traitement avant d'en suggerer une autre."
+            ),
+            details={"cible": cible.value, "id_cible": payload.id_cible},
+        )
+
+    requete = RequeteModerateur(
+        id_requerant=utilisateur_courant.id,
+        cible=cible,
+        id_cible=payload.id_cible,
+        motif=payload.motif,
+        statut=StatutRequete.EN_ATTENTE,
+    )
+    db.add(requete)
+    await db.flush()  # requete.id
+
+    resume = await _resume_cible(db, cible, payload.id_cible)
+    # notification à CHAQUE ADMINISTRATEUR
+    administrateurs = (
+        await db.scalars(
+            sa.select(Utilisateur).where(Utilisateur.role == RoleUtilisateur.ADMINISTRATEUR)
+        )
+    ).all()
+    for administrateur in administrateurs:
+        db.add(
+            Notification(
+                id_destinataire=administrateur.id,
+                type="NOUVELLE_REQUETE",
+                titre=f"Requête de {cible.value} : {resume}"[:200],
+                contenu=payload.motif,
+                id_document=payload.id_cible if cible == CibleRequete.DOCUMENT else None,
+            )
+        )
+    db.add(
+        JournalActivite(
+            id_utilisateur=utilisateur_courant.id,
+            action="SUGGESTION_REQUETE",
+            details={
+                "id_requete": requete.id,
+                "cible": cible.value,
+                "id_cible": payload.id_cible,
+                "id_moderateur": utilisateur_courant.id,
+            },
+        )
+    )
+    await db.commit()
+    await db.refresh(requete)
+    return RequeteCreeeResponse(
+        id=requete.id,
+        cible=requete.cible.value,
+        id_cible=requete.id_cible,
+        statut=requete.statut.value,
+        date_creation=requete.date_creation,
+    )
+
+
+# ------------------------------------------------------------------ J. POST /moderation/avertissements (Jalon 4)
+ROLES_CIBLABLES_PAR_MODERATEUR = (RoleUtilisateur.ETUDIANT, RoleUtilisateur.ENSEIGNANT)
+
+
+@router.post(
+    "/avertissements",
+    response_model=AvertissementResponse,
+    status_code=201,
+    summary="Avertit ou suspend un utilisateur (récidive) ; SUSPENSION => statut_compte=SUSPENDU (403 COMPTE_SUSPENDU au login/refresh)",
+)
+async def emettre_avertissement(
+    payload: AvertissementBody,
+    utilisateur_courant: Utilisateur = Depends(
+        require_role(RoleUtilisateur.MODERATEUR, RoleUtilisateur.ADMINISTRATEUR)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> AvertissementResponse:
+    cible = await db.get(Utilisateur, payload.id_utilisateur_cible)
+    if cible is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="L'utilisateur vise n'existe pas.",
+            details={"id_utilisateur_cible": payload.id_utilisateur_cible},
+        )
+    if payload.id_document is not None:
+        document = await db.get(Document, payload.id_document)
+        if document is None:
+            raise ErreurAPI(
+                status_code=404,
+                code="INTROUVABLE",
+                message="Le document de contexte indique n'existe pas.",
+                details={"id_document": payload.id_document},
+            )
+
+    # pas d'auto-ciblage (quel que soit le role) — 403 ACCES_REFUSE
+    if cible.id == utilisateur_courant.id:
+        raise ErreurAPI(
+            status_code=403,
+            code="ACCES_REFUSE",
+            message="Vous ne pouvez pas vous cibler vous-meme.",
+        )
+    # un MODERATEUR ne peut cibler QUE ETUDIANT / ENSEIGNANT ; l'ADMINISTRATEUR
+    # peut cibler tout role SAUF lui-meme (garde ci-dessus)
+    if (
+        utilisateur_courant.role == RoleUtilisateur.MODERATEUR
+        and cible.role not in ROLES_CIBLABLES_PAR_MODERATEUR
+    ):
+        raise ErreurAPI(
+            status_code=403,
+            code="ACCES_REFUSE",
+            message=(
+                "Un moderateur ne peut cibler que des comptes ETUDIANT ou ENSEIGNANT."
+            ),
+            details={"role_cible": cible.role.value},
+        )
+
+    nature = NatureAvertissement(payload.nature)
+    avertissement = Avertissement(
+        id_cible=cible.id,
+        id_emetteur=utilisateur_courant.id,
+        nature=nature,
+        motif=payload.motif,
+        id_document=payload.id_document,
+    )
+    db.add(avertissement)
+    await db.flush()  # avertissement.id
+
+    if nature == NatureAvertissement.AVERTISSEMENT:
+        db.add(
+            Notification(
+                id_destinataire=cible.id,
+                type="AVERTISSEMENT",
+                titre="Avertissement de la modération",
+                contenu=payload.motif,
+                id_document=payload.id_document,
+            )
+        )
+        db.add(
+            JournalActivite(
+                id_utilisateur=utilisateur_courant.id,
+                action="AVERTISSEMENT_EMIS",
+                details={
+                    "id_avertissement": avertissement.id,
+                    "id_utilisateur_cible": cible.id,
+                    "nature": nature.value,
+                    "id_document": payload.id_document,
+                    "id_emetteur": utilisateur_courant.id,
+                },
+            )
+        )
+    else:  # SUSPENSION : compte bloque (login / refresh -> 403 COMPTE_SUSPENDU, garde Jalon 1)
+        cible.statut_compte = StatutCompte.SUSPENDU
+        db.add(
+            Notification(
+                id_destinataire=cible.id,
+                type="SUSPENSION",
+                titre="Votre compte est suspendu",
+                contenu=payload.motif,
+                id_document=payload.id_document,
+            )
+        )
+        db.add(
+            JournalActivite(
+                id_utilisateur=utilisateur_courant.id,
+                action="SUSPENSION_COMPTE",
+                details={
+                    "id_avertissement": avertissement.id,
+                    "id_utilisateur_cible": cible.id,
+                    "nature": nature.value,
+                    "id_document": payload.id_document,
+                    "id_emetteur": utilisateur_courant.id,
+                },
+            )
+        )
+
+    await db.commit()
+    await db.refresh(avertissement)
+    await db.refresh(cible)
+    return AvertissementResponse(
+        id=avertissement.id,
+        nature=avertissement.nature.value,
+        id_cible=cible.id,
+        statut_compte_cible=cible.statut_compte.value,
+        date_creation=avertissement.date_creation,
+    )

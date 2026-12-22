@@ -1,13 +1,17 @@
-/* Carte document de l'Explorateur — contrat section 7 : titre, badges STATUT + SOURCE,
- * type, module, promotion, auteur, taille lisible, date de dépôt. Grille multi-colonnes
- * sur tablette/PC, pile verticale sur mobile.
+/* Carte document de l'Explorateur et de la Recherche — contrat section 7 : titre,
+ * badges STATUT + SOURCE, type, module, promotion, auteur, taille lisible, date de
+ * dépôt. Grille multi-colonnes sur tablette/PC, pile verticale sur mobile.
+ * Jalon 3 : prop optionnelle `extrait` — TEXTE BRUT renvoyé par GET /documents/search
+ * (ts_headline surligné entre [crochets]). Affiché TEL QUEL en texte React — JAMAIS
+ * via innerHTML ni dangerouslySetInnerHTML (le texte du back ne contient aucune
+ * balise, mais la défense XSS est structurelle : React échappe le contenu).
  */
 
 import BadgeSource from './BadgeSource.jsx';
 import BadgeStatut from './BadgeStatut.jsx';
 import { dateSeule, tailleLisible } from '../../utils/documents.js';
 
-export default function CarteDocument({ document: doc, onClick }) {
+export default function CarteDocument({ document: doc, extrait = null, onClick }) {
   return (
     <button
       type="button"
@@ -20,6 +24,13 @@ export default function CarteDocument({ document: doc, onClick }) {
           <BadgeStatut statut={doc.statut} progression={doc.progression_ocr} />
         </div>
       </div>
+
+      {/* Extrait plein texte (recherche Jalon 3) : texte brut TEL QUEL, jamais en HTML */}
+      {typeof extrait === 'string' && extrait.trim() !== '' ? (
+        <p className="line-clamp-3 rounded-md bg-slate-50 px-2 py-1.5 text-xs italic leading-relaxed text-slate-600">
+          {extrait}
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap gap-1.5">
         <BadgeSource source={doc.badge_source} />

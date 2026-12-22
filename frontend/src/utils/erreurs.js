@@ -54,12 +54,29 @@ export function libelleErreur(erreur) {
       if (code === 'MATRICULE_INVALIDE') {
         return `Matricule invalide — vérifiez le format. ${EXEMPLES}`;
       }
+      // 422 de GET /documents/search (q manquant ou trop long) : details = [{champ: "q", ...}]
+      if (
+        Array.isArray(erreur?.details) &&
+        erreur.details.some((item) => item?.champ === 'q')
+      ) {
+        return 'Saisissez un terme de recherche (1 à 200 caractères).';
+      }
       return 'Formulaire invalide : vérifiez les champs saisis (mot de passe : 8 caractères minimum).';
 
     case 409:
+      // Codes métier Jalon 3, puis libellé Jalon 1 (inscription) en repli
+      if (code === 'DEJA_TRAITEE') {
+        return 'Ce dépôt a déjà été traité par un autre modérateur.';
+      }
+      if (code === 'DOUBLON_VERSION') {
+        return 'Ce fichier est déjà la version actuelle de ce document.';
+      }
       return 'Ce matricule ou cet e-mail est déjà utilisé.';
 
     case 403:
+      if (code === 'HORS_PERIMETRE') {
+        return 'Document hors de votre périmètre de modération.';
+      }
       if (code === 'EMAIL_NON_VERIFIE') {
         return "Votre e-mail n'a pas encore été vérifié — consultez votre boîte de réception (ou Mailpit en dev).";
       }

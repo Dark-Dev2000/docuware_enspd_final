@@ -64,7 +64,26 @@ export function libelleErreur(erreur) {
       return 'Formulaire invalide : vérifiez les champs saisis (mot de passe : 8 caractères minimum).';
 
     case 409:
-      // Codes métier Jalon 3, puis libellé Jalon 1 (inscription) en repli
+      // Codes métier Jalon 4, puis Jalon 3, puis libellé Jalon 1 (inscription) en repli
+      if (code === 'QUOTA_EXCEEDED') {
+        // Le message du back porte le libellé de l'entité concernée (« … pour cet axe. ») ;
+        // le taux d'occupation est complété à l'écran via texteErreurQuota (utils/admin.js)
+        return messageBack && messageBack.length <= 300
+          ? messageBack
+          : 'Le quota maximum de modérateurs est atteint pour cette entité.';
+      }
+      if (code === 'ROLE_INCOMPATIBLE') {
+        return 'Un administrateur ne peut pas être nommé modérateur.';
+      }
+      if (code === 'PAS_MODERATEUR') {
+        return "Ce compte n'est pas modérateur : rien à révoquer.";
+      }
+      if (code === 'REQUETE_EXISTANTE') {
+        return 'Une requête est déjà en attente pour cette cible.';
+      }
+      if (code === 'DEJA_ARCHIVEE') {
+        return 'Ce document est déjà archivé.';
+      }
       if (code === 'DEJA_TRAITEE') {
         return 'Ce dépôt a déjà été traité par un autre modérateur.';
       }

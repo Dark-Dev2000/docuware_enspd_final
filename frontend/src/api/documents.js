@@ -184,5 +184,5 @@ export function archiverDocument(idDocument, motif) {
 }
 /* NOTE Jalon 4 — la fiche (GET /documents/{id} -> DocumentFicheResponse) expose
  * désormais le champ `lien_whatsapp` : lien wa.me pré-rempli avec le titre du
- * document, servi par le back (extension de contrat validée). La page ApercuVersions
+ * document, servi par le back (extension de contrat validée). La page AperçuVersions
  * l'ouvre dans un nouvel onglet (window.open, noopener) pour « Partager sur WhatsApp ». */

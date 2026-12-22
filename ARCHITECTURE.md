@@ -140,17 +140,17 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 | **Documents** | `GET /documents/search` | Authentifié | Paramètres `q`, `id_filiere`, `id_axe`, `niveau`, `id_type`, `annee`, `tri` (`PERTINENCE\|DATE`, défaut `PERTINENCE`), `include_archived`, `page`, `page_size` — `websearch_to_tsquery('french')` sur `search_vector`, extraits `ts_headline` en texte brut |
 | **Documents** | `POST /documents` | Authentifié | Upload `multipart/form-data` (≤ 20 Mo, MIME, SHA-256). `VALIDE` direct si Enseignant/Modérateur/Admin, sinon `EN_ATTENTE` |
 | **Documents** | `POST /documents/create` | Authentifié | Création directe HTML/Markdown → PDF serveur |
-| **Documents** | `GET /documents/{id}` | Authentifié | Fiche complète + métadonnées + liste des versions + lien partage WhatsApp |
+| **Documents** | `GET /documents/{id}` | Authentifié | Fiche complète + métadonnées + liste des versions + `lien_whatsapp` construit côté serveur (`https://wa.me/?text=<titre encodé>`, Jalon 4) |
 | **Documents** | `POST /documents/{id}/versions` | Auteur / Admin | Ajoute une nouvelle version horodatée (streaming 20 Mo / MIME / SHA-256, `409 DOUBLON_VERSION` si même empreinte dans le même document ; étudiant : version EN_ATTENTE + document re-modéré) |
 | **Documents** | `POST /documents/{id}/rollback/{version_id}` | Auteur / Admin | Restaure `id_version_courante` + aligne `document.statut` sur la version restaurée (aucune suppression de fichier) |
 | **Documents** | `GET /versions/{id}/download` | Authentifié | Vérifie droits puis renvoie le fichier (`?inline=true` pour aperçu PDF) |
-| **Documents** | `POST /documents/{id}/archive` | Modérateur / Admin | Passe le statut en `ARCHIVE` |
+| **Documents** | `POST /documents/{id}/archive` | Modérateur / Admin | Passe le statut en `ARCHIVE` — suppression logique, aucun fichier détruit ; `409 DEJA_ARCHIVEE` si déjà archivé, `403 HORS_PERIMETRE` hors périmètre du modérateur ; fiche archivée réservée à l'auteur et au staff, document exclu de `/search` sans `include_archived=true` et des compteurs de l'explorateur |
 | **OCR** | `POST /ocr/scan` | Authentifié | Reçoit 1+ images, crée job asynchrone PaddleOCR, retourne `202` + `job_id` / `document_id` |
 | **OCR** | `GET /ocr/status/{document_id}` | Authentifié | Retourne `TRAITEMENT_OCR`, `PRET` ou `ECHEC` + progression |
 | **Modération** | `GET /moderation/queue` | Modérateur / Admin | File `EN_ATTENTE` filtrée sur `PerimetreModerateur` |
 | **Modération** | `POST /versions/{id}/decision` | Modérateur / Admin | Body `{decision, motif}` (motif obligatoire si `REJETE`). Verrou `FOR UPDATE` + log + notif auteur ; `409 DEJA_TRAITEE`, `403 HORS_PERIMETRE` hors périmètre ; alerte `ALERTE_REJETS` à tous les admins au 3e rejet |
-| **Modération** | `POST /moderation/requetes` | Modérateur | Suggère suppression de document ou de compte à l'admin |
-| **Modération** | `POST /moderation/avertissements` | Modérateur / Admin | Avertit ou suspend un utilisateur en cas de récidive |
+| **Modération** | `POST /moderation/requetes` | Modérateur | Suggère suppression de document ou de compte à l'admin (`409 REQUETE_EXISTANTE` si suggestion `EN_ATTENTE` déjà ouverte par le même modérateur sur la même cible ; notification à chaque admin) |
+| **Modération** | `POST /moderation/avertissements` | Modérateur / Admin | Avertit ou suspend un utilisateur en cas de récidive (SUSPENSION → `statut_compte=SUSPENDU`, login et refresh → `403 COMPTE_SUSPENDU`) |
 | **Social** | `GET /notifications` / `PATCH /notifications/{id}/read` | Authentifié | Liste et marquage lu des notifications |
 | **Social** | `POST /annonces` | Enseignant / Mod / Admin | Diffusion ciblée (`CLASSE`, `PROMOTION`, `AXE`, `FILIERE`, `DEPARTEMENT`) |
 | **Admin** | `GET /admin/moderateurs` | Admin | Liste des modérateurs actifs, périmètres, mandats et taux d'occupation des quotas |
@@ -158,7 +158,8 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 | **Admin** | `PATCH /admin/moderateurs/{id}/perimetre` | Admin | Modifie dynamiquement le périmètre / `date_fin_mandat` (contrôle quota → `409`) |
 | **Admin** | `DELETE /admin/moderateurs/{id}` | Admin | Révoque le rôle (remet l'utilisateur en `ETUDIANT` sans supprimer le compte) |
 | **Admin** | `GET /admin/journal` | Admin | Lecture paginée de `JournalActivite` |
-| **Admin** | `GET /admin/requetes` / `POST /admin/requetes/{id}/traiter` | Admin | Traite les suggestions des modérateurs |
+| **Admin** | `GET /admin/requetes` / `POST /admin/requetes/{id}/traiter` | Admin | Traite les suggestions des modérateurs (ACCEPTEE : document → `ARCHIVE` ou compte → `SUSPENDU` ; REJETEE sans effet ; `409 DEJA_TRAITEE`) |
+| **Admin** | `GET /admin/users` | Admin | Annuaire paginé des comptes pour nomination et ciblage (v1.1 — option B validée par le propriétaire) : recherche `q` (matricule/nom/prénom/email), filtre `role`, jamais de `mot_de_passe_hash` ni de champ sensible ; unique route de listing de comptes du contrat (variantes `/admin/comptes`, écriture et exports interdites) |
 
 **Format d'erreur JSON uniforme côté FastAPI :**
 
@@ -169,6 +170,8 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
   "details": {}
 }
 ```
+
+**État réalisé après Jalon 4 :** 32 routes exposées exactement (5 auth + 8 documents/OCR + 7 modération/versions/notifications + 12 admin/alertes/annonces). `GET /documents/search` est déclaré avant `GET /documents/{id}` (piège FastAPI). Les tables `requete_moderateur`, `avertissement` et `annonce` (migration `0005_admin_alertes`) sont exposées par les routes ci-dessus ; la table `commentaire` reste volontairement sans route, ainsi que toute messagerie — reportées après validation du propriétaire. Les codes d'erreur runtime (`409 QUOTA_EXCEEDED`, `ROLE_INCOMPATIBLE`, `PAS_MODERATEUR`, `REQUETE_EXISTANTE`, `DEJA_ARCHIVEE`, `403 COMPTE_SUSPENDU`, `HORS_PERIMETRE`...) suivent le format uniforme ci-dessus et sont vérifiés par la suite pytest (46 tests).
 
 ## 7. Conventions UI React (Responsive Mobile, Tablette & PC)
 

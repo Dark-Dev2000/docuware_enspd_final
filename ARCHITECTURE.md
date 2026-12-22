@@ -137,18 +137,18 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 | **Auth** | `GET /auth/me` | Authentifié | Profil courant, rôle et périmètres actifs si `MODERATEUR` |
 | **Référentiels** | `GET /referentiels` | Authentifié | Arborescence départements → filières → axes → promotions → modules + types/extensions |
 | **Documents** | `GET /documents/explorer` | Authentifié | Compteurs et listes par département/filière/axe/niveau filtrés selon droits |
-| **Documents** | `GET /documents/search` | Authentifié | Paramètres `q`, `id_filiere`, `id_axe`, `niveau`, `id_type`, `annee`, `include_archived`, `page`, `page_size` |
+| **Documents** | `GET /documents/search` | Authentifié | Paramètres `q`, `id_filiere`, `id_axe`, `niveau`, `id_type`, `annee`, `tri` (`PERTINENCE\|DATE`, défaut `PERTINENCE`), `include_archived`, `page`, `page_size` — `websearch_to_tsquery('french')` sur `search_vector`, extraits `ts_headline` en texte brut |
 | **Documents** | `POST /documents` | Authentifié | Upload `multipart/form-data` (≤ 20 Mo, MIME, SHA-256). `VALIDE` direct si Enseignant/Modérateur/Admin, sinon `EN_ATTENTE` |
 | **Documents** | `POST /documents/create` | Authentifié | Création directe HTML/Markdown → PDF serveur |
 | **Documents** | `GET /documents/{id}` | Authentifié | Fiche complète + métadonnées + liste des versions + lien partage WhatsApp |
-| **Documents** | `POST /documents/{id}/versions` | Auteur / Admin | Ajoute une nouvelle version horodatée |
-| **Documents** | `POST /documents/{id}/rollback/{version_id}` | Auteur / Admin | Met à jour `id_version_courante` |
+| **Documents** | `POST /documents/{id}/versions` | Auteur / Admin | Ajoute une nouvelle version horodatée (streaming 20 Mo / MIME / SHA-256, `409 DOUBLON_VERSION` si même empreinte dans le même document ; étudiant : version EN_ATTENTE + document re-modéré) |
+| **Documents** | `POST /documents/{id}/rollback/{version_id}` | Auteur / Admin | Restaure `id_version_courante` + aligne `document.statut` sur la version restaurée (aucune suppression de fichier) |
 | **Documents** | `GET /versions/{id}/download` | Authentifié | Vérifie droits puis renvoie le fichier (`?inline=true` pour aperçu PDF) |
 | **Documents** | `POST /documents/{id}/archive` | Modérateur / Admin | Passe le statut en `ARCHIVE` |
 | **OCR** | `POST /ocr/scan` | Authentifié | Reçoit 1+ images, crée job asynchrone PaddleOCR, retourne `202` + `job_id` / `document_id` |
 | **OCR** | `GET /ocr/status/{document_id}` | Authentifié | Retourne `TRAITEMENT_OCR`, `PRET` ou `ECHEC` + progression |
 | **Modération** | `GET /moderation/queue` | Modérateur / Admin | File `EN_ATTENTE` filtrée sur `PerimetreModerateur` |
-| **Modération** | `POST /versions/{id}/decision` | Modérateur / Admin | Body `{decision, motif}`. Verrou `FOR UPDATE` + log + notif + lien WhatsApp |
+| **Modération** | `POST /versions/{id}/decision` | Modérateur / Admin | Body `{decision, motif}` (motif obligatoire si `REJETE`). Verrou `FOR UPDATE` + log + notif auteur ; `409 DEJA_TRAITEE`, `403 HORS_PERIMETRE` hors périmètre ; alerte `ALERTE_REJETS` à tous les admins au 3e rejet |
 | **Modération** | `POST /moderation/requetes` | Modérateur | Suggère suppression de document ou de compte à l'admin |
 | **Modération** | `POST /moderation/avertissements` | Modérateur / Admin | Avertit ou suspend un utilisateur en cas de récidive |
 | **Social** | `GET /notifications` / `PATCH /notifications/{id}/read` | Authentifié | Liste et marquage lu des notifications |

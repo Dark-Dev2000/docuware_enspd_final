@@ -13,6 +13,7 @@ REGLE DE VISIBILITE JALON 2 (serveur, testee, appliquee aussi a la fiche et au t
 import logging
 import re
 from pathlib import Path
+from typing import Literal, NamedTuple
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
@@ -46,15 +47,19 @@ from app.schemas.document import (
     CreationDirecteRequest,
     DocumentDepotResponse,
     DocumentFicheResponse,
+    DocumentResultat,
     DocumentResume,
     ExplorerResponse,
     ModuleRef,
     PageDocuments,
+    PageResultats,
     PromotionRef,
+    RechercheResponse,
     TypeRef,
     VersionDepotRef,
     VersionFicheRef,
 )
+from app.schemas.moderation import RollbackResponse
 from app.services import pdf_service, storage
 
 logger = logging.getLogger("ged_enspd.documents")
@@ -310,6 +315,98 @@ async def _verifier_acces(
     )
 
 
+# ------------------------------------------------------------------ derivations partagees (Jalon 3)
+class DerivationReferentiels(NamedTuple):
+    """Derivation « filiere / axe / departement EFFECTIFS » d'un document, partagee par
+    l'explorateur, la recherche et la file de moderation :
+      axe effectif    = document.id_axe, sinon module.id_axe
+      filiere         = axe effectif -> filiere, sinon module.id_filiere
+      departement     = filiere -> departement (NULL pour les troncs communs TCO / SCO)
+    """
+
+    joins: object  # fonction qui applique les jointures a une requete
+    filiere_effective: object
+    axe_effectif: object
+    departement_effectif: object
+
+
+def _derivation_referentiels() -> DerivationReferentiels:
+    axe_doc = sa.orm.aliased(Axe)        # axe cible par le document
+    axe_mod = sa.orm.aliased(Axe)        # axe porte par le module (quand le document n'en cible pas)
+    fil_axe = sa.orm.aliased(Filiere)    # filiere de l'axe du document
+    fil_axe_mod = sa.orm.aliased(Filiere)  # filiere de l'axe du module
+    fil_mod = sa.orm.aliased(Filiere)    # filiere du module (modules de tronc commun / niveau unifie)
+
+    def _joins(requete):
+        return (
+            requete
+            .join(Module, Document.id_module == Module.id)
+            .join(Promotion, Document.id_promotion == Promotion.id)
+            .outerjoin(axe_doc, Document.id_axe == axe_doc.id)
+            .outerjoin(axe_mod, Module.id_axe == axe_mod.id)
+            .outerjoin(fil_axe, axe_doc.id_filiere == fil_axe.id)
+            .outerjoin(fil_axe_mod, axe_mod.id_filiere == fil_axe_mod.id)
+            .outerjoin(fil_mod, Module.id_filiere == fil_mod.id)
+        )
+
+    return DerivationReferentiels(
+        joins=_joins,
+        filiere_effective=sa.func.coalesce(axe_doc.id_filiere, axe_mod.id_filiere, Module.id_filiere),
+        axe_effectif=sa.func.coalesce(Document.id_axe, Module.id_axe),
+        departement_effectif=sa.func.coalesce(
+            fil_axe.id_departement, fil_axe_mod.id_departement, fil_mod.id_departement
+        ),
+    )
+
+
+def _condition_visibilite_sql(
+    utilisateur: Utilisateur, derivation: DerivationReferentiels
+) -> sa.ColumnElement | None:
+    """Miroir SQL EXACT de _visible (regle Jalon 2) : None si l'utilisateur voit tout
+    (staff), sinon la condition OR de visibilite appliquee en SQL (explorateur, recherche)."""
+    if utilisateur.role in ROLES_PUBLICATION_DIRECTE:
+        return None
+    statut_publiable = Document.statut.not_in(STATUTS_TRAITEMENT)
+    branches = [
+        Document.id_auteur == utilisateur.id,
+        sa.and_(Document.visibilite == VisibiliteDocument.PUBLIC, statut_publiable),
+    ]
+    if utilisateur.id_promotion is not None:
+        branches.append(
+            sa.and_(
+                Document.visibilite == VisibiliteDocument.PROMOTION,
+                Document.id_promotion == utilisateur.id_promotion,
+                statut_publiable,
+            )
+        )
+    if utilisateur.id_departement is not None:
+        branches.append(
+            sa.and_(
+                Document.visibilite == VisibiliteDocument.DEPARTEMENT,
+                derivation.departement_effectif == utilisateur.id_departement,
+                statut_publiable,
+            )
+        )
+    return sa.or_(*branches)
+
+
+async def _ecrire_search_vector(
+    db: AsyncSession, document: Document, *, texte_ocr: str | None = None
+) -> None:
+    """Indexation plein texte AU DEPOT (extension de contrat validee par l'Architecte,
+    Jalon 3) : les documents IMPORT/CREATION sans OCR doivent etre trouvables par
+    GET /documents/search. Le worker OCR conserve son comportement : il ecrase ensuite
+    avec titre || description || texte_ocr quand l'OCR termine."""
+    texte = " ".join(
+        morceau for morceau in (document.titre, document.description, texte_ocr) if morceau
+    )
+    await db.execute(
+        sa.update(Document)
+        .where(Document.id == document.id)
+        .values(search_vector=sa.func.to_tsvector("french", texte))
+    )
+
+
 # ------------------------------------------------------------------ POST /documents
 @router.post(
     "",
@@ -389,6 +486,8 @@ async def deposer_document(
             statut=statut,
             visibilite=visibilite,
         )
+    # Jalon 3 : indexation au depot — les IMPORT sans OCR restent trouvables par la recherche
+    await _ecrire_search_vector(db, document)
     await db.commit()
     await db.refresh(document)
     await db.refresh(version)
@@ -474,6 +573,8 @@ async def creer_document(
             statut=statut,
             visibilite=payload.visibilite,
         )
+    # Jalon 3 : indexation au depot — les CREATION sans OCR restent trouvables par la recherche
+    await _ecrire_search_vector(db, document)
     await db.commit()
     await db.refresh(document)
     await db.refresh(version)
@@ -509,57 +610,21 @@ async def explorer_documents(
     utilisateur_courant: Utilisateur = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ExplorerResponse:
-    # Derivation filiere / axe / departement d'un document :
+    # Derivation filiere / axe / departement d'un document — PARTAGEE (Jalon 3) avec
+    # la recherche et la file de moderation :
     #   axe effectif    = document.id_axe, sinon module.id_axe
     #   filiere         = axe effectif -> filiere, sinon module.id_filiere
     #   departement     = filiere -> departement (NULL pour les troncs communs TCO / SCO)
-    axe_doc = sa.orm.aliased(Axe)        # axe cible par le document
-    axe_mod = sa.orm.aliased(Axe)        # axe porte par le module (quand le document n'en cible pas)
-    fil_axe = sa.orm.aliased(Filiere)    # filiere de l'axe du document
-    fil_axe_mod = sa.orm.aliased(Filiere)  # filiere de l'axe du module
-    fil_mod = sa.orm.aliased(Filiere)    # filiere du module (modules de tronc commun / niveau unifie)
-    filiere_effective = sa.func.coalesce(axe_doc.id_filiere, axe_mod.id_filiere, Module.id_filiere)
-    axe_effectif = sa.func.coalesce(Document.id_axe, Module.id_axe)
-    departement_effectif = sa.func.coalesce(
-        fil_axe.id_departement, fil_axe_mod.id_departement, fil_mod.id_departement
-    )
-
-    def _joins(requete):
-        return (
-            requete
-            .join(Module, Document.id_module == Module.id)
-            .join(Promotion, Document.id_promotion == Promotion.id)
-            .outerjoin(axe_doc, Document.id_axe == axe_doc.id)
-            .outerjoin(axe_mod, Module.id_axe == axe_mod.id)
-            .outerjoin(fil_axe, axe_doc.id_filiere == fil_axe.id)
-            .outerjoin(fil_axe_mod, axe_mod.id_filiere == fil_axe_mod.id)
-            .outerjoin(fil_mod, Module.id_filiere == fil_mod.id)
-        )
+    derivation = _derivation_referentiels()
+    filiere_effective = derivation.filiere_effective
+    axe_effectif = derivation.axe_effectif
+    departement_effectif = derivation.departement_effectif
+    _joins = derivation.joins
 
     conditions: list = []
-    if utilisateur_courant.role not in ROLES_PUBLICATION_DIRECTE:
-        statut_publiable = Document.statut.not_in(STATUTS_TRAITEMENT)
-        branches = [
-            Document.id_auteur == utilisateur_courant.id,
-            sa.and_(Document.visibilite == VisibiliteDocument.PUBLIC, statut_publiable),
-        ]
-        if utilisateur_courant.id_promotion is not None:
-            branches.append(
-                sa.and_(
-                    Document.visibilite == VisibiliteDocument.PROMOTION,
-                    Document.id_promotion == utilisateur_courant.id_promotion,
-                    statut_publiable,
-                )
-            )
-        if utilisateur_courant.id_departement is not None:
-            branches.append(
-                sa.and_(
-                    Document.visibilite == VisibiliteDocument.DEPARTEMENT,
-                    departement_effectif == utilisateur_courant.id_departement,
-                    statut_publiable,
-                )
-            )
-        conditions.append(sa.or_(*branches))
+    visibilite = _condition_visibilite_sql(utilisateur_courant, derivation)
+    if visibilite is not None:
+        conditions.append(visibilite)
 
     if id_departement is not None:
         conditions.append(departement_effectif == id_departement)
@@ -718,6 +783,118 @@ async def explorer_documents(
     )
 
 
+# ------------------------------------------------------------------ GET /documents/search
+@router.get(
+    "/search",
+    response_model=RechercheResponse,
+    summary="Recherche plein texte PostgreSQL : websearch_to_tsquery, ts_rank et extrait ts_headline (texte brut entre crochets)",
+)
+async def rechercher_documents(
+    q: str = Query(..., min_length=1, max_length=200, description="Texte recherche (1 a 200 caracteres)"),
+    id_filiere: int | None = Query(None),
+    id_axe: int | None = Query(None),
+    niveau: int | None = Query(None),
+    id_type: int | None = Query(None),
+    annee: str | None = Query(None, description="Annee academique exacte (ex. 2025-2026)"),
+    include_archived: bool = Query(False, description="true : inclure aussi les documents ARCHIVE"),
+    tri: Literal["PERTINENCE", "DATE"] = Query("PERTINENCE", description="PERTINENCE : ts_rank DESC ; DATE : date_creation DESC"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    utilisateur_courant: Utilisateur = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RechercheResponse:
+    # PIÈGE DE DECLARATION : cette route DOIT etre declaree AVANT GET /documents/{id_document},
+    # sinon "search" est mange par le convertisseur int et renvoie 422.
+    derivation = _derivation_referentiels()
+    version_courante = sa.orm.aliased(VersionDocument)
+
+    def _joins(requete):
+        return derivation.joins(requete).outerjoin(
+            version_courante, Document.id_version_courante == version_courante.id
+        )
+
+    requete_ts = sa.func.websearch_to_tsquery("french", q)
+    rang = sa.func.ts_rank(Document.search_vector, requete_ts).label("rang")
+    # texte couvert par search_vector : titre || description || texte_ocr (version courante)
+    texte_document = sa.func.concat(
+        Document.titre, " ", Document.description, " ", version_courante.texte_ocr
+    )
+    # TEXTE BRUT surligne entre crochets — JAMAIS de balise HTML (risque XSS interdit au front)
+    extrait = sa.func.ts_headline(
+        "french", texte_document, requete_ts, "StartSel=[, StopSel=], MaxFragments=1"
+    ).label("extrait")
+
+    conditions: list = [Document.search_vector.op("@@")(requete_ts)]
+    visibilite = _condition_visibilite_sql(utilisateur_courant, derivation)
+    if visibilite is not None:
+        conditions.append(visibilite)
+    if not include_archived:
+        conditions.append(Document.statut != StatutDocument.ARCHIVE)
+    if id_filiere is not None:
+        conditions.append(derivation.filiere_effective == id_filiere)
+    if id_axe is not None:
+        conditions.append(derivation.axe_effectif == id_axe)
+    if niveau is not None:
+        conditions.append(Promotion.niveau == niveau)
+    if id_type is not None:
+        conditions.append(Document.id_type == id_type)
+    if annee:
+        conditions.append(Document.annee_academique == annee)
+
+    condition_globale = sa.and_(*conditions)
+
+    total = (
+        await db.execute(_joins(sa.select(sa.func.count(Document.id))).where(condition_globale))
+    ).scalar_one()
+    ordonnancement = rang.desc() if tri == "PERTINENCE" else Document.date_creation.desc()
+    lignes = (
+        await db.execute(
+            _joins(sa.select(Document, rang, extrait))
+            .where(condition_globale)
+            .options(
+                sa.orm.selectinload(Document.type_doc),
+                sa.orm.selectinload(Document.module_ref),
+                sa.orm.selectinload(Document.promotion_ref),
+                sa.orm.selectinload(Document.axe_ref),
+                sa.orm.selectinload(Document.auteur),
+                sa.orm.selectinload(Document.version_courante),
+            )
+            .order_by(ordonnancement, Document.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+
+    items: list[DocumentResultat] = []
+    for document, _rang, extrait_texte in lignes:
+        version = document.version_courante
+        items.append(
+            DocumentResultat(
+                id=document.id,
+                titre=document.titre,
+                statut=document.statut,
+                badge_source=document.badge_source,
+                visibilite=document.visibilite,
+                origine=document.origine,
+                type=TypeRef.model_validate(document.type_doc),
+                module=ModuleRef.model_validate(document.module_ref),
+                promotion=PromotionRef.model_validate(document.promotion_ref),
+                axe=AxeRef.model_validate(document.axe_ref)
+                if document.axe_ref is not None
+                else None,
+                auteur=AuteurRef.model_validate(document.auteur),
+                taille=version.taille_octets if version is not None else None,
+                date_depot=version.date_depot if version is not None else None,
+                extrait=extrait_texte,
+            )
+        )
+
+    return RechercheResponse(
+        resultats=PageResultats(items=items, total=total, page=page, page_size=page_size),
+        tri=tri,
+    )
+
+
 # ------------------------------------------------------------------ GET /documents/{id}
 @router.get(
     "/{id_document}",
@@ -751,4 +928,191 @@ async def lire_document(
         axe=AxeRef.model_validate(document.axe_ref) if document.axe_ref is not None else None,
         auteur=AuteurRef.model_validate(document.auteur),
         versions=[VersionFicheRef.model_validate(v) for v in versions],
+    )
+
+
+# ------------------------------------------------------------------ POST /documents/{id}/versions
+@router.post(
+    "/{id_document}/versions",
+    response_model=DocumentDepotResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ajout d'une nouvelle version du contenu (multipart) : metadonnees inchangees, re-moderation complete si etudiant",
+)
+async def ajouter_version(
+    id_document: int,
+    fichier: UploadFile = File(..., description="Fichier binaire de la nouvelle version (<= 20 Mo)"),
+    commentaire: str | None = Form(None),
+    utilisateur_courant: Utilisateur = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> DocumentDepotResponse:
+    # Contrat : « Auteur / Admin » — un MODERATEUR non-auteur -> 403 ACCES_REFUSE.
+    document = await db.get(Document, id_document)
+    if document is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Ce document n'existe pas.",
+            details={"id_document": id_document},
+        )
+    if (
+        utilisateur_courant.role != RoleUtilisateur.ADMINISTRATEUR
+        and document.id_auteur != utilisateur_courant.id
+    ):
+        raise ErreurAPI(
+            status_code=403,
+            code="ACCES_REFUSE",
+            message="Seul l'auteur du document (ou un administrateur) peut ajouter une version.",
+        )
+
+    # Les metadonnees (titre, type, module, promotion, visibilite...) ne changent PAS :
+    # le couple type <-> extension du TYPE DU DOCUMENT est re-verifie, comme au depot.
+    extension = await _extension_autorisee(db, document.id_type, fichier.filename)
+    # streaming : 413 (taille) puis 415 (MIME reel) ; jamais le fichier entier en memoire
+    depot = await storage.depot_streamant(fichier, extension)
+
+    # Doublon SHA-256 du MEME document -> 409 DOUBLON_VERSION (re-deposer le meme
+    # fichier comme « nouvelle version » n'a pas de sens) ; doublon d'un AUTRE
+    # document -> 201 + alerte_doublon=true (coherence Jalon 2).
+    doublon_meme_document = (
+        await db.scalar(
+            sa.select(sa.func.count(VersionDocument.id)).where(
+                VersionDocument.id_document == document.id,
+                VersionDocument.hash_sha256 == depot.hash_sha256,
+            )
+        )
+    ) > 0
+    if doublon_meme_document:
+        raise ErreurAPI(
+            status_code=409,
+            code="DOUBLON_VERSION",
+            message="Ce fichier est deja une version existante de ce document.",
+            details={"hash_sha256": depot.hash_sha256},
+        )
+    alerte_doublon = await _doublon_existant(db, depot.hash_sha256)
+
+    numero_max = (
+        await db.scalar(
+            sa.select(sa.func.max(VersionDocument.numero_version)).where(
+                VersionDocument.id_document == document.id
+            )
+        )
+    ) or 0
+
+    statut = (
+        StatutDocument.VALIDE
+        if utilisateur_courant.role in ROLES_PUBLICATION_DIRECTE
+        else StatutDocument.EN_ATTENTE  # re-moderation COMPLETE : version ET document
+    )
+    version = VersionDocument(
+        id_document=document.id,
+        numero_version=numero_max + 1,
+        chemin_fichier=depot.chemin,
+        hash_sha256=depot.hash_sha256,
+        taille_octets=depot.taille_octets,
+        commentaire=(commentaire or None),
+        statut=statut,
+        id_auteur=utilisateur_courant.id,
+        nom_original=Path(fichier.filename or "").name or None,
+    )
+    db.add(version)
+    await db.flush()  # version.id
+    document.id_version_courante = version.id  # nouvelle version courante
+    document.statut = statut
+
+    # Jalon 3 : search_vector reecrit (inclut le texte_ocr de la nouvelle version s'il existe)
+    await _ecrire_search_vector(db, document, texte_ocr=version.texte_ocr)
+
+    if statut == StatutDocument.VALIDE:
+        db.add(
+            JournalActivite(
+                id_utilisateur=utilisateur_courant.id,
+                action="AJOUT_VERSION",
+                details={
+                    "id_document": document.id,
+                    "id_version": version.id,
+                    "numero_version": version.numero_version,
+                },
+            )
+        )
+    await db.commit()
+    await db.refresh(document)
+    await db.refresh(version)
+
+    # Reponse 201 : MEME FORME que POST /documents — les references viennent du document
+    # (l'auteur du document, meme si c'est l'administrateur qui a depose la version).
+    type_doc = await db.get(TypeDocument, document.id_type)
+    module = await db.get(Module, document.id_module)
+    promotion = await db.get(Promotion, document.id_promotion)
+    axe = await db.get(Axe, document.id_axe) if document.id_axe is not None else None
+    auteur = await db.get(Utilisateur, document.id_auteur)
+    return _reponse_depot(
+        document=document,
+        version=version,
+        type_doc=type_doc,
+        module=module,
+        promotion=promotion,
+        axe=axe,
+        auteur=auteur,
+        alerte_doublon=alerte_doublon,
+    )
+
+
+# ------------------------------------------------------------------ POST /documents/{id}/rollback/{version_id}
+@router.post(
+    "/{id_document}/rollback/{version_id}",
+    response_model=RollbackResponse,
+    summary="Restaure une version anterieure comme version courante (aucun fichier supprime, aucune version modifiee)",
+)
+async def restaurer_version(
+    id_document: int,
+    version_id: int,
+    utilisateur_courant: Utilisateur = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RollbackResponse:
+    document = await db.get(Document, id_document)
+    if document is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Ce document n'existe pas.",
+            details={"id_document": id_document},
+        )
+    version = await db.get(VersionDocument, version_id)
+    if version is None or version.id_document != document.id:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Cette version n'existe pas ou n'appartient pas a ce document.",
+            details={"id_document": id_document, "id_version": version_id},
+        )
+    if (
+        utilisateur_courant.role != RoleUtilisateur.ADMINISTRATEUR
+        and document.id_auteur != utilisateur_courant.id
+    ):
+        raise ErreurAPI(
+            status_code=403,
+            code="ACCES_REFUSE",
+            message="Seul l'auteur du document (ou un administrateur) peut restaurer une version.",
+        )
+
+    document.id_version_courante = version.id
+    document.statut = version.statut  # coherence fiche : statut de la version restauree
+    db.add(
+        JournalActivite(
+            id_utilisateur=utilisateur_courant.id,
+            action="ROLLBACK_VERSION",
+            details={
+                "id_document": document.id,
+                "id_version_courante": version.id,
+                "numero_version": version.numero_version,
+            },
+        )
+    )
+    await db.commit()
+    await db.refresh(document)
+    return RollbackResponse(
+        id_document=document.id,
+        id_version_courante=document.id_version_courante,
+        numero_version=version.numero_version,
+        statut_document=document.statut.value,
     )

@@ -15,7 +15,13 @@ from app.models.document import (
     VersionDocument,
     VisibiliteDocument,
 )
-from app.models.moderation import PerimetreModerateur, TypePerimetre
+from app.models.moderation import (
+    DecisionModeration,
+    Notification,
+    PerimetreModerateur,
+    TypePerimetre,
+    Validation,
+)
 from app.models.utilisateur import RoleUtilisateur, StatutCompte, Utilisateur
 
 __all__ = [
@@ -26,8 +32,11 @@ __all__ = [
     "Module",
     "Promotion",
     "JournalActivite",
+    "DecisionModeration",
+    "Notification",
     "PerimetreModerateur",
     "TypePerimetre",
+    "Validation",
     "RoleUtilisateur",
     "StatutCompte",
     "Utilisateur",

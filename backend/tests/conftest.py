@@ -39,11 +39,12 @@ os.environ.setdefault("OCR_ENGINE", "MOCK")
 os.environ.setdefault("OCR_LANG", "fr")
 os.environ.setdefault("OCR_WORKER_CONCURRENCY", "2")
 
-# Tables vides entre les tests : comptes + documents uniquement.
+# Tables vides entre les tests : comptes + documents + moderation + notifications.
 # Les referentiels seedes par Alembic (departements, filieres, axes, promotions, modules,
 # types_document, extension, regle_type_extension) restent INTACTS.
 TABLES_TRANSACTIONNELLES = (
-    "document, version_document, ocr_job, utilisateur, perimetre_moderateur, journal_activite"
+    "document, version_document, ocr_job, utilisateur, perimetre_moderateur, "
+    "journal_activite, validation, notification"
 )
 
 _MOTIF_JETON_VERIFICATION = re.compile(
@@ -149,6 +150,70 @@ def creer_compte(client, caplog):
             "entetes": {"Authorization": f"Bearer {retour['access_token']}"},
             "utilisateur": retour["utilisateur"],
             "refresh_token": retour["refresh_token"],
+        }
+
+    return _creer
+
+
+@pytest.fixture
+def creer_staff(client):
+    """Compte MODERATEUR ou ADMINISTRATEUR cree DIRECTEMENT en base (l'inscription
+    publique est limitee aux roles ETUDIANT/ENSEIGNANT), + perimetres de moderation
+    optionnels. Connexion via l'API reelle pour obtenir un jeton valide.
+
+    creer_staff(matricule, email, role="MODERATEUR", perimetres=[{"type": "AXE", "id_cible": 3, "niveau": 3}])
+    """
+    from app.core import security
+    from app.core.db import SessionLocale
+    from app.models.moderation import PerimetreModerateur, TypePerimetre
+    from app.models.utilisateur import RoleUtilisateur, StatutCompte, Utilisateur
+
+    async def _creer(
+        matricule: str,
+        email: str,
+        *,
+        role: str = "MODERATEUR",
+        perimetres: list[dict] | None = None,
+        **champs: object,
+    ) -> dict:
+        async with SessionLocale() as session:
+            utilisateur = Utilisateur(
+                matricule=matricule,
+                email=email,
+                email_verifie=True,
+                nom="NDJANGO",
+                prenom="Ulrich",
+                mot_de_passe_hash=security.hasher_mot_de_passe(MOT_DE_PASSE_TESTS),
+                role=RoleUtilisateur(role),
+                statut_compte=StatutCompte.ACTIF,
+                **champs,
+            )
+            session.add(utilisateur)
+            await session.flush()
+            for spec in perimetres or []:
+                session.add(
+                    PerimetreModerateur(
+                        id_utilisateur=utilisateur.id,
+                        type_perimetre=TypePerimetre(spec["type"]),
+                        id_cible=spec["id_cible"],
+                        niveau=spec.get("niveau"),
+                        id_axe=spec.get("id_axe"),
+                        actif=True,
+                    )
+                )
+            await session.commit()
+            await session.refresh(utilisateur)
+
+        reponse = await client.post(
+            "/api/auth/login", json={"matricule": matricule, "mot_de_passe": MOT_DE_PASSE_TESTS}
+        )
+        assert reponse.status_code == 200, reponse.text
+        jetons = reponse.json()
+        return {
+            "jeton": jetons["access_token"],
+            "entetes": {"Authorization": f"Bearer {jetons['access_token']}"},
+            "utilisateur": jetons["utilisateur"],
+            "refresh_token": jetons["refresh_token"],
         }
 
     return _creer

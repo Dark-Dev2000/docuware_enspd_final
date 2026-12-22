@@ -206,6 +206,29 @@ class ExplorerResponse(BaseModel):
     documents: PageDocuments
 
 
+# ------------------------------------------------------------------ recherche (Jalon 3)
+class DocumentResultat(DocumentResume):
+    """Fiche resume identique a l'explorateur PLUS l'extrait plein texte :
+    ts_headline('french', ...) avec StartSel='[' / StopSel=']' / MaxFragments=1 —
+    du TEXTE BRUT surligne entre crochets, JAMAIS de balise HTML (risque XSS)."""
+
+    extrait: str
+
+
+class PageResultats(BaseModel):
+    items: list[DocumentResultat]
+    total: int
+    page: int
+    page_size: int
+
+
+class RechercheResponse(BaseModel):
+    """Reponse de GET /api/documents/search (contrat section 6, Jalon 3)."""
+
+    resultats: PageResultats
+    tri: str  # PERTINENCE | DATE
+
+
 # ------------------------------------------------------------------ OCR
 class OcrScanResponse(BaseModel):
     """Reponse 202 IMMEDIATE de POST /ocr/scan (PaddleOCR jamais synchrone)."""

@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as HTTPExceptionStarlette
 
 from app.api.routers import (
+    admin,
+    annonces,
     auth,
     documents,
     moderation,
@@ -50,6 +52,8 @@ app.include_router(ocr.router, prefix="/api")
 app.include_router(versions.router, prefix="/api")
 app.include_router(moderation.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
+app.include_router(annonces.router, prefix="/api")
 
 _CODES_PAR_STATUT = {
     400: "REQUETE_INVALIDE",

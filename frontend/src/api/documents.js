@@ -163,3 +163,26 @@ export function restaurer(idDocument, idVersion) {
     .post(`/documents/${idDocument}/rollback/${idVersion}`, undefined, { timeout: 30000 })
     .then((reponse) => reponse.data); // -> RollbackResponse
 }
+
+/* ------------------------------------------------------------------ *
+ *  Jalon 4 — archivage logique et partage WhatsApp                     *
+ * ------------------------------------------------------------------ */
+
+/**
+ * Archive logiquement un document (contrat Jalon 4 : POST /documents/{id}/archive).
+ * Corps optionnel : {motif?} — omis si vide (extra="forbid" côté back).
+ * Aucune version modifiée, aucun fichier supprimé ; le statut passe à ARCHIVE.
+ * Accès : MODERATEUR (dans le périmètre) / ADMINISTRATEUR ; 409 DEJA_ARCHIVEE si le
+ * statut est déjà ARCHIVE, 403 HORS_PERIMETRE pour un modérateur hors mandat.
+ */
+export function archiverDocument(idDocument, motif) {
+  const motifNettoye = typeof motif === 'string' ? motif.trim() : '';
+  const corps = motifNettoye !== '' ? { motif: motifNettoye } : undefined;
+  return client
+    .post(`/documents/${idDocument}/archive`, corps, { timeout: 30000 })
+    .then((reponse) => reponse.data); // 200 -> ArchiveResponse {id, statut, date_archive}
+}
+/* NOTE Jalon 4 — la fiche (GET /documents/{id} -> DocumentFicheResponse) expose
+ * désormais le champ `lien_whatsapp` : lien wa.me pré-rempli avec le titre du
+ * document, servi par le back (extension de contrat validée). La page AperçuVersions
+ * l'ouvre dans un nouvel onglet (window.open, noopener) pour « Partager sur WhatsApp ». */

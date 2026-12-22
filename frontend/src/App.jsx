@@ -1,4 +1,4 @@
-/* Routage racine — GED ENSPD (Jalon 3 « Modération, Versions & Recherche »).
+/* Routage racine — GED ENSPD (Jalon 4 « Admin, Alertes & Finitions »).
  *
  * Routes publiques :
  *   /connexion       -> Connexion (2 onglets : Connexion / Inscription Étudiant-Enseignant)
@@ -11,15 +11,20 @@
  *   /depot           -> Dépôt & Indexation (fichier / OCR / Markdown)          [Jalon 2]
  *   /recherche       -> Recherche plein texte multicritère (tous rôles)        [Jalon 3]
  *   /moderation      -> Bannette de validation (MODERATEUR/ADMINISTRATEUR)     [Jalon 3]
- *   /documents/:id   -> Aperçu & versions (tous rôles, visibilité serveur)     [Jalon 3]
- *   /notifications   -> Centre de notifications (tous rôles)                   [Jalon 3]
- * Route /moderation : garde de rôle côté client — tout autre rôle est redirigé vers /
- * avec le message « Accès réservé aux modérateurs. » (le RBAC serveur reste le
- * contrôle final : 403 ACCES_REFUSE si l'API est appelée hors rôles).
+ *   /documents/:id   -> Aperçu & versions (tous rôles, visibilité serveur)     [Jalon 3+4]
+ *   /notifications   -> Centre de notifications (tous rôles)                   [Jalon 3+4]
+ *   /annonces        -> Publication d'annonces ciblées (ENSEIGNANT/MOD/ADMIN)  [Jalon 4]
+ *   /admin           -> AdminDashboard (ADMINISTRATEUR uniquement)             [Jalon 4]
+ * Gardes de rôle côté client (même pattern que le Jalon 3) : tout autre rôle est
+ * redirigé vers / avec un message « Accès réservé… » (le RBAC serveur reste le
+ * contrôle final : 403 ACCES_REFUSE si l'API est appelée hors rôles). L'Administration
+ * n'entre PAS dans la BottomNav : accès PC via la Sidebar, mobile via la carte
+ * d'action rapide Accueil.
  *
- * Routes API consommées (Jalon 1 : 5 auth ; Jalon 2 : 8 routes ; Jalon 3 : 7 routes)
- * — AUCUNE route du Jalon 4 n'est appelée : /moderation/requetes,
- * /moderation/avertissements, /admin/*, /documents/{id}/archive et /annonces sont ignorés.
+ * Routes API consommées (Jalon 1 : 5 auth ; Jalon 2 : 8 routes ; Jalon 3 : 7 routes ;
+ * Jalon 4 : 10 routes contrat : /admin/users, /admin/moderateurs + perimetre + {id},
+ * /admin/journal, /admin/requetes + traiter, /moderation/requetes,
+ * /moderation/avertissements, /documents/{id}/archive, /annonces).
  */
 
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -27,6 +32,8 @@ import EcranChargement from './components/common/EcranChargement.jsx';
 import AppLayout from './components/layout/AppLayout.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import Accueil from './pages/Accueil.jsx';
+import AdminDashboard from './pages/AdminDashboard.jsx';
+import Annonces from './pages/Annonces.jsx';
 import ApercuVersions from './pages/ApercuVersions.jsx';
 import BannetteValidation from './pages/BannetteValidation.jsx';
 import Connexion from './pages/Connexion.jsx';
@@ -35,8 +42,12 @@ import Explorateur from './pages/Explorateur.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Recherche from './pages/Recherche.jsx';
 import VerificationEmail from './pages/VerificationEmail.jsx';
+import { MESSAGE_GARDE_ADMIN } from './utils/admin.js';
+import { MESSAGE_GARDE_ANNONCES } from './utils/annonces.js';
 
 const ROLES_MODERATION = ['MODERATEUR', 'ADMINISTRATEUR'];
+const ROLES_ANNONCES = ['ENSEIGNANT', 'MODERATEUR', 'ADMINISTRATEUR'];
+const ROLES_ADMIN = ['ADMINISTRATEUR'];
 
 /** Garde de routes protégées : redirige vers Connexion si non authentifié. */
 function RouteProtegee({ children }) {
@@ -52,7 +63,7 @@ function RouteProtegee({ children }) {
 }
 
 /** Garde de rôle : redirige vers l'accueil avec un message si le rôle ne suffit pas. */
-function RouteGardeeParRole({ roles, children }) {
+function RouteGardeeParRole({ roles, message, children }) {
   const { estConnecte, chargement, role } = useAuth();
   const location = useLocation();
   if (chargement) {
@@ -64,7 +75,7 @@ function RouteGardeeParRole({ roles, children }) {
   if (role && roles.includes(role)) {
     return children;
   }
-  return <Navigate to="/" replace state={{ message: 'Accès réservé aux modérateurs.' }} />;
+  return <Navigate to="/" replace state={{ message: message ?? 'Accès réservé.' }} />;
 }
 
 /** Route publique déjà authentifiée : renvoie vers l'accueil. */
@@ -107,8 +118,27 @@ export default function App() {
         <Route
           path="moderation"
           element={
-            <RouteGardeeParRole roles={ROLES_MODERATION}>
+            <RouteGardeeParRole
+              roles={ROLES_MODERATION}
+              message="Accès réservé aux modérateurs."
+            >
               <BannetteValidation />
+            </RouteGardeeParRole>
+          }
+        />
+        <Route
+          path="annonces"
+          element={
+            <RouteGardeeParRole roles={ROLES_ANNONCES} message={MESSAGE_GARDE_ANNONCES}>
+              <Annonces />
+            </RouteGardeeParRole>
+          }
+        />
+        <Route
+          path="admin"
+          element={
+            <RouteGardeeParRole roles={ROLES_ADMIN} message={MESSAGE_GARDE_ADMIN}>
+              <AdminDashboard />
             </RouteGardeeParRole>
           }
         />

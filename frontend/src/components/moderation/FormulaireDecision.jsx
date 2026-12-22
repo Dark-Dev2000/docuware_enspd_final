@@ -1,18 +1,28 @@
-/* Formulaire de décision de modération (Jalon 3) : Valider (confirmation) ou
- * Rejeter (motif OBLIGATOIRE — bouton désactivé tant que le motif est vide,
- * validation bloquante client via validerDecision, sans jamais doubler le
+/* Formulaire de décision de modération (Jalon 3 + ceinture OCR Jalon 4) : Valider
+ * (confirmation) ou Rejeter (motif OBLIGATOIRE — bouton désactivé tant que le motif
+ * est vide, validation bloquante client via validerDecision, sans jamais doubler le
  * contrôle serveur qui reste le contrôle final : 422 / 409 DEJA_TRAITEE /
  * 403 HORS_PERIMETRE gérés par la page via l'objet erreur uniforme).
+ * Ceinture de sécurité UI (reprise résiduel Jalon 2) : si l'item est en TRAITEMENT_OCR
+ * (ocrEnCours), les DEUX boutons de décision sont désactivés — le back ne propose
+ * jamais un scan non terminé, c'est une protection d'affichage supplémentaire.
  */
 
 import { useState } from 'react';
 import { validerDecision } from '../../utils/moderation.js';
 
-export default function FormulaireDecision({ item, enCours = false, erreur = null, onDecider }) {
+export default function FormulaireDecision({
+  item,
+  enCours = false,
+  erreur = null,
+  ocrEnCours = false,
+  onDecider,
+}) {
   const [motif, setMotif] = useState('');
   const [erreurLocale, setErreurLocale] = useState(null);
 
   const motifVide = motif.trim() === '';
+  const bloque = enCours || ocrEnCours;
 
   function confirmer(decision) {
     // garde bloquante client (motif requis si REJETE) avant tout appel réseau
@@ -72,7 +82,7 @@ export default function FormulaireDecision({ item, enCours = false, erreur = nul
             setMotif(evenement.target.value);
             if (erreurLocale) setErreurLocale(null);
           }}
-          disabled={enCours}
+          disabled={bloque}
           placeholder="Obligatoire en cas de rejet : expliquez à l'auteur ce qui doit être corrigé…"
           className="champ"
         />
@@ -85,16 +95,22 @@ export default function FormulaireDecision({ item, enCours = false, erreur = nul
         <button
           type="button"
           onClick={() => confirmer('VALIDE')}
-          disabled={enCours}
+          disabled={bloque}
           className="btn-accent !w-auto"
         >
-          {enCours ? 'Décision en cours…' : 'Valider'}
+          {ocrEnCours ? 'OCR en cours…' : enCours ? 'Décision en cours…' : 'Valider'}
         </button>
         <button
           type="button"
           onClick={() => confirmer('REJETE')}
-          disabled={motifVide || enCours}
-          title={motifVide ? 'Saisissez un motif pour rejeter' : undefined}
+          disabled={motifVide || bloque}
+          title={
+            ocrEnCours
+              ? 'OCR en cours : décisions désactivées'
+              : motifVide
+                ? 'Saisissez un motif pour rejeter'
+                : undefined
+          }
           className="rounded-lg border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-800 transition enabled:hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Rejeter

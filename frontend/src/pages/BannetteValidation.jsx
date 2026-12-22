@@ -82,11 +82,16 @@ export default function BannetteValidation() {
     chargerFile(1);
   }, [chargerFile]);
 
-  /* Aperçu inline de la version EN_ATTENTE visée par la décision. */
+  /* Aperçu inline de la version EN_ATTENTE visée par la décision.
+   * Ceinture de sécurité UI (reprise résiduel Jalon 2) : un item TRAITEMENT_OCR ne
+   * donne lieu à AUCUN aperçu ni décision — le back ne propose jamais un scan non
+   * terminé, mais si un tel item apparaissait, l'aperçu affiche « OCR en cours… »
+   * et les boutons de décision sont désactivés. */
   useEffect(() => {
-    if (!itemChoisi) {
+    if (!itemChoisi || itemChoisi.statut === 'TRAITEMENT_OCR') {
       setApercu(null);
       setErreurApercu(null);
+      setApercuEnCours(false);
       return undefined;
     }
     let annule = false;
@@ -376,7 +381,13 @@ export default function BannetteValidation() {
                 </button>
               </div>
 
-              {/* Aperçu inline (blob + URL objet) */}
+              {/* Aperçu inline (blob + URL objet) — ceinture OCR : « OCR en cours… » */}
+              {itemChoisi.statut === 'TRAITEMENT_OCR' ? (
+                <Alerte type="info" titre="OCR en cours…">
+                  Le scan de ce dépôt est encore en traitement OCR. Aucun aperçu ni décision
+                  n'est possible tant qu'il n'est pas terminé.
+                </Alerte>
+              ) : null}
               {apercuEnCours ? (
                 <div className="carte flex items-center gap-3 p-6" role="status">
                   <div className="h-6 w-6 animate-spin rounded-full border-4 border-primaire/20 border-t-primaire" />
@@ -386,7 +397,7 @@ export default function BannetteValidation() {
               {erreurApercu ? (
                 <Alerte type="erreur" titre="Aperçu indisponible">{erreurApercu}</Alerte>
               ) : null}
-              {apercu && !apercuEnCours ? (
+              {apercu && !apercuEnCours && itemChoisi.statut !== 'TRAITEMENT_OCR' ? (
                 mimeApercuRendu(apercu.mime) ? (
                   <iframe
                     src={apercu.url}
@@ -404,6 +415,7 @@ export default function BannetteValidation() {
                 item={itemChoisi}
                 enCours={decisionEnCours}
                 erreur={erreurDecision}
+                ocrEnCours={itemChoisi.statut === 'TRAITEMENT_OCR'}
                 onDecider={prendreDecision}
               />
             </div>

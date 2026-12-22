@@ -54,6 +54,13 @@ export default function ItemBannette({ item, selectionne = false, onSelectionner
           <span aria-hidden="true">·</span>
           <span>Déposé le {dateSeule(item.date_depot)}</span>
         </p>
+        {/* Ceinture de sécurité UI (reprise résiduel Jalon 2) : un scan non terminé
+         * n'est jamais proposé par le back — si TRAITEMENT_OCR apparaît, on le dit. */}
+        {item.statut === 'TRAITEMENT_OCR' ? (
+          <p className="mt-1.5 rounded-md bg-amber-50 px-2 py-1.5 font-semibold text-amber-800">
+            OCR en cours…
+          </p>
+        ) : null}
         {item.commentaire ? (
           <p className="mt-1.5 rounded-md bg-slate-50 px-2 py-1.5 italic text-slate-600">
             « {item.commentaire} »

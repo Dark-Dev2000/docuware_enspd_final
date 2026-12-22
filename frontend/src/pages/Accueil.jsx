@@ -1,9 +1,12 @@
-/* Page d'accueil authentifiée (Jalon 3) : profil courant issu de GET /api/auth/me,
+/* Page d'accueil authentifiée (Jalon 4) : profil courant issu de GET /api/auth/me,
  * rôle et périmètres actifs si MODERATEUR, et actions rapides — Explorateur, Dépôt
- * (Jalon 2), Recherche (tous rôles) et Bannette de validation avec compteur de
- * dépôts non traités (MODERATEUR/ADMINISTRATEUR, GET /moderation/queue page_size=1).
- * Affiche aussi le bandeau « Accès réservé aux modérateurs. » quand la garde de
- * rôle de /moderation redirige vers / (location.state.message, puis effacé).
+ * (Jalon 2), Recherche (tous rôles), Bannette de validation avec compteur de dépôts
+ * non traités (MODERATEUR/ADMINISTRATEUR, GET /moderation/queue page_size=1),
+ * « Publier une annonce » (ENSEIGNANT/MODERATEUR/ADMINISTRATEUR — l'enseignant voit
+ * ses cartes enrichies de l'annonce) et « Administration » (ADMINISTRATEUR uniquement,
+ * carte d'accès mobile : l'Administration n'entre PAS dans la BottomNav).
+ * Affiche aussi le bandeau « Accès réservé… » quand une garde de rôle redirige vers /
+ * (location.state.message, puis effacé).
  */
 
 import { useEffect, useState } from 'react';
@@ -48,6 +51,8 @@ export default function Accueil() {
 
   // Compteur de dépôts non traités de la bannette (staff uniquement, silencieux en erreur)
   const estStaff = role === 'MODERATEUR' || role === 'ADMINISTRATEUR';
+  const estAdmin = role === 'ADMINISTRATEUR';
+  const peutPublierAnnonce = ['ENSEIGNANT', 'MODERATEUR', 'ADMINISTRATEUR'].includes(role);
   const [aEnAttente, setAEnAttente] = useState(null);
   useEffect(() => {
     if (!estStaff) {
@@ -72,7 +77,7 @@ export default function Accueil() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       {message ? (
-        <Alerte type="info" titre="Accès réservé aux modérateurs">
+        <Alerte type="info" titre="Accès réservé">
           {message}
         </Alerte>
       ) : null}
@@ -139,7 +144,7 @@ export default function Accueil() {
         </div>
       ) : null}
 
-      {/* Actions rapides — Jalon 3 : Explorateur, Dépôt, Recherche (+ Bannette pour le staff) */}
+      {/* Actions rapides — Jalon 4 : Explorateur, Dépôt, Recherche, Bannette, Annonces, Administration */}
       <div className="carte p-6">
         <h2 className="text-base font-bold text-slate-800">Actions rapides</h2>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -210,16 +215,56 @@ export default function Accueil() {
               ) : null}
             </Link>
           ) : null}
+          {peutPublierAnnonce ? (
+            <Link
+              to="/annonces"
+              className="flex items-center gap-3 rounded-lg border border-primaire/30 bg-primaire-pale px-4 py-3 transition hover:border-primaire hover:shadow-sm"
+            >
+              <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-primaire" fill="currentColor" aria-hidden="true">
+                <path d="M17 4 3 8.5v3L7 12.8l.9 3.6a1 1 0 0 0 1.94-.48l-.75-3 7.91 2.55A1 1 0 0 0 18.3 15V5a1 1 0 0 0-1.3-.95Z" />
+              </svg>
+              <span>
+                <span className="block text-sm font-semibold text-primaire">Publier une annonce</span>
+                <span className="text-xs text-slate-600">
+                  Diffusion ciblée : classe, promotion, axe, filière ou département
+                </span>
+              </span>
+            </Link>
+          ) : null}
+          {estAdmin ? (
+            <Link
+              to="/admin"
+              className="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent-pale px-4 py-3 transition hover:border-accent hover:shadow-sm"
+            >
+              <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-accent" fill="currentColor" aria-hidden="true">
+                <path d="M10 2 3 5v5c0 4 3 6.8 7 8 4-1.2 7-4 7-8V5l-7-3Zm0 2.1 5 2.1v3.9c0 3-2.1 5.2-5 6.2-2.9-1-5-3.2-5-6.2V6.2l5-2.1Z" />
+              </svg>
+              <span>
+                <span className="block text-sm font-semibold text-accent">Administration</span>
+                <span className="text-xs text-slate-600">
+                  Modérateurs, quotas, requêtes, journal d'activité et suspensions
+                </span>
+              </span>
+            </Link>
+          ) : null}
         </div>
       </div>
 
       <div className="carte border-dashed p-6">
-        <h2 className="text-base font-bold text-slate-800">Prochaines étapes</h2>
+        <h2 className="text-base font-bold text-slate-800">Suivi de vos démarches</h2>
         <ul className="mt-3 space-y-2 text-sm text-slate-600">
           <li className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
             <span>
-              <strong>Jalon 4</strong> — Administration, requêtes de modération et annonces.
+              <strong>Notifications</strong> — décisions de modération, annonces, avertissements
+              et suivi de vos documents.
+            </span>
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+            <span>
+              <strong>Recherche</strong> — plein texte sur les titres, descriptions et OCR,
+              avec filtres et tri.
             </span>
           </li>
         </ul>

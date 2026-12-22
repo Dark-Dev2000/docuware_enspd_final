@@ -1,8 +1,9 @@
 /* Sidebar PC / tablette (>= 768px) — contrat ARCHITECTURE.md section 7.
- * Jalon 3 : « Bannette de validation » (MODERATEUR/ADMINISTRATEUR uniquement) et
- * « Recherche » (tous rôles) sont des NavLink actifs ; « Notifications » porte le
+ * Jalon 4 : « Administration » -> /admin visible UNIQUEMENT pour ADMINISTRATEUR (garde
+ * de rôle, comme Bannette pour MOD/ADMIN) ; « Annonces » -> /annonces à côté de
+ * Dépôt, conditionnée aux rôles ENSEIGNANT/MODERATEUR/ADMINISTRATEUR ; « Bannette de
+ * validation » et « Recherche » sont des NavLink actifs ; « Notifications » porte le
  * badge du nombre de non-lues (hook partagé useNotifications, un seul intervalle).
- * « Administration » reste annoncée pour le Jalon 4 sans inventer de route.
  */
 
 import { NavLink } from 'react-router-dom';
@@ -26,6 +27,8 @@ export default function Sidebar() {
   const { utilisateur, role, deconnexion } = useAuth();
   const { nonLues } = useNotifications();
   const estStaff = role === 'MODERATEUR' || role === 'ADMINISTRATEUR';
+  const estAdmin = role === 'ADMINISTRATEUR';
+  const peutPublierAnnonce = ['ENSEIGNANT', 'MODERATEUR', 'ADMINISTRATEUR'].includes(role);
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-primaire text-white md:flex">
@@ -63,6 +66,15 @@ export default function Sidebar() {
           Dépôt &amp; Indexation
         </NavLink>
 
+        {peutPublierAnnonce ? (
+          <NavLink to="/annonces" className={CLASSES_LIEN}>
+            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+              <path d="M17 4 3 8.5v3L7 12.8l.9 3.6a1 1 0 0 0 1.94-.48l-.75-3 7.91 2.55A1 1 0 0 0 18.3 15V5a1 1 0 0 0-1.3-.95Z" />
+            </svg>
+            Annonces
+          </NavLink>
+        ) : null}
+
         <NavLink to="/recherche" className={CLASSES_LIEN}>
           <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
             <path d="M9 3a6 6 0 1 1 0 12A6 6 0 0 1 9 3Zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm8.7 10.3-3.4-3.4a1 1 0 1 0-1.4 1.4l3.4 3.4a1 1 0 0 0 1.4-1.4Z" />
@@ -94,16 +106,14 @@ export default function Sidebar() {
           ) : null}
         </NavLink>
 
-        {/* Placeholder Jalon 4 : aucune route inventée */}
-        <span
-          className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-white/45"
-          title="Disponible au Jalon 4"
-        >
-          Administration
-          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
-            Jalon 4
-          </span>
-        </span>
+        {estAdmin ? (
+          <NavLink to="/admin" className={CLASSES_LIEN}>
+            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+              <path d="M10 2 3 5v5c0 4 3 6.8 7 8 4-1.2 7-4 7-8V5l-7-3Zm0 2.1 5 2.1v3.9c0 3-2.1 5.2-5 6.2-2.9-1-5-3.2-5-6.2V6.2l5-2.1Z" />
+            </svg>
+            Administration
+          </NavLink>
+        ) : null}
       </nav>
 
       <div className="border-t border-white/10 px-5 py-4">

@@ -1,14 +1,19 @@
-/* Page « Notifications » (Jalon 3) — centre de notifications :
+/* Page « Notifications » (Jalon 3 + Jalon 4) — centre de notifications :
  *
  *   GET   /api/notifications           query : lues (true|false|absent), page, page_size
  *   PATCH /api/notifications/{id}/read -> {id, lue: true} ; 404 si autrui (jamais affiché)
  *
  * - liste paginée triée par date décroissante (serveur) : pastille lu/non-lu, type,
- *   titre, contenu, lien « Ouvrir le document » vers /documents/{id_document}, date ;
+ *   titre, contenu, lien « Ouvrir le document » vers /documents/{id_document} SEULEMENT
+ *   si id_document est non null (annonces, nominations, suspensions… n'en portent pas),
+ *   date ; les NOUVEAUX types du Jalon 4 (ANNONCE, AVERTISSEMENT, SUSPENSION,
+ *   NOMINATION_MODERATEUR, MODIFICATION_PERIMETRE, REVOCATION_MODERATEUR,
+ *   NOUVELLE_REQUETE, REQUETE_TRAITEE, SUPPRESSION_DOCUMENT, ARCHIVAGE) sont libellés
+ *   en français via LIBELLES_TYPES_NOTIFICATION (utils/moderation.js) — le hook
+ *   useNotifications (polling 60 s) reste inchangé, les nouveaux types arrivent
+ *   naturellement dans le badge non-lues ;
  * - « Marquer comme lue » par item ; « Tout marquer comme lu » en séquentiel sur les
  *   items non-lus de la page courante (SANS nouvelle route) ;
- * - le badge du layout (Sidebar PC + cloche mobile) est SYNCHRONISÉ via le hook
- *   partagé useNotifications (compteur rafraîchi après chaque action) ;
  * - erreurs uniformes ; SERVICE_INDISPONIBLE -> bandeau + bouton Réessayer.
  */
 
@@ -18,14 +23,10 @@ import Alerte from '../components/common/Alerte.jsx';
 import useNotifications from '../hooks/useNotifications.js';
 import { lister, marquerLue } from '../api/notifications.js';
 import { libelleErreur } from '../utils/erreurs.js';
+import { LIBELLES_TYPES_NOTIFICATION } from '../utils/moderation.js';
 import { dateCourte } from '../utils/documents.js';
 
 const PAGE_SIZE = 20;
-
-const LIBELLES_TYPES = {
-  DECISION_MODERATION: 'Décision de modération',
-  ALERTE_REJETS: 'Alerte : rejets cumulés',
-};
 
 const FILTRES = [
   { cle: '', label: 'Toutes' },
@@ -123,7 +124,7 @@ export default function Notifications() {
         <div>
           <h1 className="text-xl font-bold text-slate-800">Notifications</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Décisions de modération, alertes et suivi de vos documents.
+            Décisions de modération, annonces, avertissements et suivi de vos documents.
             {boite ? ` ${boite.non_lues} non lue${boite.non_lues > 1 ? 's' : ''}.` : ''}
           </p>
         </div>
@@ -236,7 +237,7 @@ export default function Notifications() {
                       {notification.titre}
                     </p>
                     <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                      {LIBELLES_TYPES[notification.type] ?? notification.type}
+                      {LIBELLES_TYPES_NOTIFICATION[notification.type] ?? notification.type}
                     </span>
                   </div>
                   {notification.contenu ? (

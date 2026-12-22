@@ -57,3 +57,48 @@ export function decider(idVersion, { decision, motif }) {
     .post(`/versions/${idVersion}/decision`, corps, { timeout: 30000 })
     .then((reponse) => reponse.data); // 200 -> DecisionResponse
 }
+
+/* ------------------------------------------------------------------ *
+ *  Jalon 4 — suggestions à l'administration et avertissements         *
+ * ------------------------------------------------------------------ */
+
+/**
+ * Suggère une mesure à l'administration (contrat : POST /moderation/requetes).
+ * Corps EXACT : {cible: "DOCUMENT"|"COMPTE", id_cible, motif (1-1000)} — la couche
+ * API reste GÉNÉRIQUE ; l'écran du Jalon 4 n'expose que la cible DOCUMENT depuis la
+ * fiche d'un document (aucun écran dédié pour la suggestion de compte).
+ * Réservé au MODERATEUR (l'ADMINISTRATEUR archive directement : 403 sinon).
+ * Erreurs : 409 REQUETE_EXISTANTE (requête EN_ATTENTE déjà présente sur la cible),
+ * 404 INTROUVABLE, 422 VALIDATION_ERROR.
+ */
+export function suggererSuppression({ cible, id_cible, motif }) {
+  const corps = { cible, id_cible };
+  const motifNettoye = typeof motif === 'string' ? motif.trim() : '';
+  if (motifNettoye !== '') {
+    corps.motif = motifNettoye;
+  }
+  return client
+    .post('/moderation/requetes', corps, { timeout: 30000 })
+    .then((reponse) => reponse.data); // 201 -> RequeteCreeeResponse
+}
+
+/**
+ * Émet un avertissement ou une suspension (contrat : POST /moderation/avertissements).
+ * Corps EXACT : {id_utilisateur_cible, nature: "AVERTISSEMENT"|"SUSPENSION",
+ * motif (1-1000), id_document?} — id_document omis si absent (extra="forbid").
+ * SUSPENSION bloque immédiatement la connexion du compte (403 COMPTE_SUSPENDED au
+ * login/refresh). MODERATEUR/ADMINISTRATEUR ; auto-ciblage = 403 ACCES_REFUSE.
+ */
+export function emettreAvertissement({ id_utilisateur_cible, nature, motif, id_document }) {
+  const corps = {
+    id_utilisateur_cible,
+    nature,
+    motif: typeof motif === 'string' ? motif.trim() : '',
+  };
+  if (id_document !== undefined && id_document !== null) {
+    corps.id_document = id_document;
+  }
+  return client
+    .post('/moderation/avertissements', corps, { timeout: 30000 })
+    .then((reponse) => reponse.data); // 201 -> AvertissementResponse
+}

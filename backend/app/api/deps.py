@@ -2,6 +2,7 @@
 from collections.abc import AsyncGenerator
 
 import jwt
+import sqlalchemy as sa
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
@@ -72,6 +73,23 @@ async def charger_perimetres_actifs(db: AsyncSession, id_utilisateur: int) -> li
         select(PerimetreModerateur).where(
             PerimetreModerateur.id_utilisateur == id_utilisateur,
             PerimetreModerateur.actif.is_(True),
+        )
+    )
+    return list(resultat)
+
+
+async def charger_perimetres_en_mandat(db: AsyncSession, id_utilisateur: int) -> list[PerimetreModerateur]:
+    """Perimetres VRAIMENT actifs pour la moderation (regle Jalon 3, testee) :
+    actif=true ET date_fin_mandat nulle ou FUTURE (un mandat expire ne compte plus).
+    Utilisee par la file de moderation et par la decision (HORS_PERIMETRE)."""
+    resultat = await db.scalars(
+        select(PerimetreModerateur).where(
+            PerimetreModerateur.id_utilisateur == id_utilisateur,
+            PerimetreModerateur.actif.is_(True),
+            sa.or_(
+                PerimetreModerateur.date_fin_mandat.is_(None),
+                PerimetreModerateur.date_fin_mandat >= sa.func.current_date(),
+            ),
         )
     )
     return list(resultat)

@@ -1,7 +1,12 @@
-"""Route GET /versions/{id}/download du contrat (section 6, Jalon 2) :
-verifie la visibilite (403 ACCES_REFUSE sinon) puis renvoie le fichier en streaming.
-Nom servi = titre du document + extension reelle ; ?inline=true -> Content-Disposition
-inline pour l'apercu PDF dans le navigateur, sinon attachment.
+"""Routes Versions du contrat (section 6) :
+Jalon 2 : GET /versions/{id}/download — verifie la visibilite (403 ACCES_REFUSE sinon)
+puis renvoie le fichier en streaming. Nom servi = titre du document + extension reelle ;
+?inline=true -> Content-Disposition inline pour l'apercu PDF dans le navigateur, sinon
+attachment.
+Jalon 3 : POST /versions/{id_version}/decision — decision VALIDE / REJETE d'un
+moderateur (ou administrateur) sur une version EN_ATTENTE, avec verrou anti-double
+decision (SELECT ... FOR UPDATE, contrat section 4.3), ecriture de `validation`,
+journalisation OBLIGATOIRE, notification de l'auteur et alerte 3 rejets aux administrateurs.
 """
 import logging
 import mimetypes
@@ -13,11 +18,15 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import charger_perimetres_en_mandat, get_current_user, get_db, require_role
 from app.api.routers.documents import _charger_pour_acces, _verifier_acces
+from app.api.routers.moderation import couvre_document
 from app.core.errors import ErreurAPI
-from app.models.document import VersionDocument
-from app.models.utilisateur import Utilisateur
+from app.models.audit import JournalActivite
+from app.models.document import Document, StatutDocument, VersionDocument
+from app.models.moderation import DecisionModeration, Notification, Validation
+from app.models.utilisateur import RoleUtilisateur, Utilisateur
+from app.schemas.moderation import DecisionBody, DecisionResponse
 from app.services import storage
 
 logger = logging.getLogger("ged_enspd.versions")
@@ -68,3 +77,161 @@ async def telecharger_version(
         f"filename=\"{fallback}\"; filename*=UTF-8''{quote(nom_complet)}"
     )
     return FileResponse(chemin, media_type=mime, headers={"Content-Disposition": disposition})
+
+
+# ------------------------------------------------------------------ POST /versions/{id}/decision
+@router.post(
+    "/{id_version}/decision",
+    response_model=DecisionResponse,
+    summary="Decision de moderation VALIDE / REJETE sur une version EN_ATTENTE (verrou anti-double decision)",
+)
+async def decider_version(
+    id_version: int,
+    payload: DecisionBody,
+    utilisateur_courant: Utilisateur = Depends(
+        require_role(RoleUtilisateur.MODERATEUR, RoleUtilisateur.ADMINISTRATEUR)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> DecisionResponse:
+    version = await db.get(VersionDocument, id_version)
+    if version is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Cette version de document n'existe pas.",
+            details={"id_version": id_version},
+        )
+    document = await db.get(Document, version.id_document)
+    if document is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Le document associe a cette version n'existe plus.",
+        )
+
+    # Perimetre : l'ADMINISTRATEUR n'est JAMAIS hors perimetre ; le MODERATEUR doit
+    # couvrir le document avec au moins un perimetre en mandat actif.
+    if utilisateur_courant.role == RoleUtilisateur.MODERATEUR:
+        perimetres = await charger_perimetres_en_mandat(db, utilisateur_courant.id)
+        if not await couvre_document(db, perimetres, document):
+            raise ErreurAPI(
+                status_code=403,
+                code="HORS_PERIMETRE",
+                message="Ce document est hors de votre perimetre de moderation.",
+                details={"id_document": document.id, "id_version": version.id},
+            )
+
+    # VERROU ANTI-DOUBLE DECISION (contrat section 4.3) : SELECT ... FOR UPDATE sur la
+    # ligne version_document au moment de la decision — protege le titulaire + le
+    # suppleant qui decident en parallèle (409 si deja traitee).
+    statut_verrou = await db.scalar(
+        sa.select(VersionDocument.statut)
+        .where(VersionDocument.id == id_version)
+        .with_for_update()
+    )
+    if statut_verrou != StatutDocument.EN_ATTENTE:
+        raise ErreurAPI(
+            status_code=409,
+            code="DEJA_TRAITEE",
+            message="Cette version a deja ete traitee par la moderation.",
+            details={
+                "id_version": version.id,
+                "statut_actuel": statut_verrou.value if statut_verrou is not None else None,
+            },
+        )
+
+    decision = DecisionModeration(payload.decision)
+    statut_decision = StatutDocument(decision.value)  # VALIDE ou REJETE
+    version.statut = statut_decision
+    document.statut = statut_decision
+    if decision == DecisionModeration.REJETE:
+        document.nombre_rejets += 1
+
+    db.add(
+        Validation(
+            id_version=version.id,
+            id_moderateur=utilisateur_courant.id,
+            decision=decision,
+            motif=payload.motif.strip() if payload.motif else None,
+        )
+    )
+
+    # Notification OBLIGATOIRE pour l'auteur du document (contrat section 4.3)
+    if decision == DecisionModeration.REJETE:
+        titre_notification = f"Document rejeté : {document.titre}"
+        contenu_notification = payload.motif.strip() if payload.motif else None
+    else:
+        titre_notification = f"Document validé : {document.titre}"
+        contenu_notification = (
+            "Votre document a été validé par la modération et est désormais "
+            "consultable selon sa visibilité."
+        )
+    db.add(
+        Notification(
+            id_destinataire=document.id_auteur,
+            type="DECISION_MODERATION",
+            titre=titre_notification[:200],
+            contenu=contenu_notification,
+            id_document=document.id,
+        )
+    )
+
+    # Journalisation OBLIGATOIRE (contrat section 5.8)
+    db.add(
+        JournalActivite(
+            id_utilisateur=utilisateur_courant.id,
+            action="DECISION_MODERATION",
+            details={
+                "id_document": document.id,
+                "id_version": version.id,
+                "decision": decision.value,
+                "motif": payload.motif,
+                "id_moderateur": utilisateur_courant.id,
+            },
+        )
+    )
+
+    # ALERTE 3 REJETS (contrat section 4.3) : au 3e rejet d'un document, une
+    # notification ALERTE_REJETS pour CHAQUE administrateur + entree journal.
+    if decision == DecisionModeration.REJETE and document.nombre_rejets >= 3:
+        administrateurs = (
+            await db.scalars(
+                sa.select(Utilisateur).where(Utilisateur.role == RoleUtilisateur.ADMINISTRATEUR)
+            )
+        ).all()
+        for administrateur in administrateurs:
+            db.add(
+                Notification(
+                    id_destinataire=administrateur.id,
+                    type="ALERTE_REJETS",
+                    titre=f"Alerte : 3 rejets pour « {document.titre} »"[:200],
+                    contenu=(
+                        f"Le document « {document.titre} » (id {document.id}) a atteint "
+                        f"{document.nombre_rejets} rejets : une revue d'administration est requise."
+                    ),
+                    id_document=document.id,
+                )
+            )
+        db.add(
+            JournalActivite(
+                id_utilisateur=utilisateur_courant.id,
+                action="ALERTE_TROIS_REJETS",
+                details={
+                    "id_document": document.id,
+                    "nombre_rejets": document.nombre_rejets,
+                    "id_moderateur": utilisateur_courant.id,
+                },
+            )
+        )
+
+    await db.commit()
+    await db.refresh(version)
+    await db.refresh(document)
+    return DecisionResponse(
+        id_version=version.id,
+        id_document=document.id,
+        decision=decision.value,
+        statut_version=version.statut.value,
+        statut_document=document.statut.value,
+        nombre_rejets=document.nombre_rejets,
+    )

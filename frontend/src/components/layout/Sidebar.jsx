@@ -1,12 +1,14 @@
 /* Sidebar PC / tablette (>= 768px) — contrat ARCHITECTURE.md section 7.
- * Jalon 2 : « Explorateur » et « Dépôt & Indexation » sont des NavLink actifs ;
- * Bannière de validation (Jalon 3) et Administration (Jalon 4) restent des
- * placeholders — aucune route inventée.
+ * Jalon 3 : « Bannette de validation » (MODERATEUR/ADMINISTRATEUR uniquement) et
+ * « Recherche » (tous rôles) sont des NavLink actifs ; « Notifications » porte le
+ * badge du nombre de non-lues (hook partagé useNotifications, un seul intervalle).
+ * « Administration » reste annoncée pour le Jalon 4 sans inventer de route.
  */
 
 import { NavLink } from 'react-router-dom';
 import Logo from '../common/Logo.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import useNotifications from '../../hooks/useNotifications.js';
 
 const LIBELLES_ROLES = {
   ETUDIANT: 'Étudiant',
@@ -20,13 +22,10 @@ const CLASSES_LIEN = ({ isActive }) =>
     isActive ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'
   }`;
 
-const ENTREES_A_VENIR = [
-  { label: 'Bannière de validation', jalon: 'Jalon 3' },
-  { label: 'Administration', jalon: 'Jalon 4' },
-];
-
 export default function Sidebar() {
-  const { utilisateur, deconnexion } = useAuth();
+  const { utilisateur, role, deconnexion } = useAuth();
+  const { nonLues } = useNotifications();
+  const estStaff = role === 'MODERATEUR' || role === 'ADMINISTRATEUR';
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-primaire text-white md:flex">
@@ -50,38 +49,61 @@ export default function Sidebar() {
           Accueil
         </NavLink>
 
-        <NavLink
-          to="/explorateur"
-          className={CLASSES_LIEN}
-        >
+        <NavLink to="/explorateur" className={CLASSES_LIEN}>
           <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
             <path d="M4 4h12v3H4V4Zm0 4.5h8v3H4v-3Zm0 4.5h12v3H4v-3Z" />
           </svg>
           Explorateur
         </NavLink>
 
-        <NavLink
-          to="/depot"
-          className={CLASSES_LIEN}
-        >
+        <NavLink to="/depot" className={CLASSES_LIEN}>
           <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
             <path d="M10 3a1.5 1.5 0 0 1 1.5 1.5V8h3.5a1.5 1.5 0 1 1 0 3h-3.5v3.5a1.5 1.5 0 1 1-3 0V11H5a1.5 1.5 0 1 1 0-3h3.5V4.5A1.5 1.5 0 0 1 10 3Z" />
           </svg>
           Dépôt &amp; Indexation
         </NavLink>
 
-        {ENTREES_A_VENIR.map((entree) => (
-          <span
-            key={entree.label}
-            className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-white/45"
-            title={`Disponible au ${entree.jalon}`}
-          >
-            {entree.label}
-            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
-              {entree.jalon}
+        <NavLink to="/recherche" className={CLASSES_LIEN}>
+          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+            <path d="M9 3a6 6 0 1 1 0 12A6 6 0 0 1 9 3Zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm8.7 10.3-3.4-3.4a1 1 0 1 0-1.4 1.4l3.4 3.4a1 1 0 0 0 1.4-1.4Z" />
+          </svg>
+          Recherche
+        </NavLink>
+
+        {estStaff ? (
+          <NavLink to="/moderation" className={CLASSES_LIEN}>
+            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+              <path d="M10 2a1 1 0 0 1 1 1v1.05A5.5 5.5 0 0 1 15.5 9.5v3l1.2 2.1a1 1 0 0 1-.87 1.5H4.17a1 1 0 0 1-.87-1.5L4.5 12.5v-3A5.5 5.5 0 0 1 9 4.05V3a1 1 0 0 1 1-1Zm-2.4 15h4.8a2.4 2.4 0 0 1-4.8 0Z" />
+            </svg>
+            Bannette de validation
+          </NavLink>
+        ) : null}
+
+        <NavLink to="/notifications" className={CLASSES_LIEN}>
+          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+            <path d="M4 5a1 1 0 0 1 1-1h10a1 1 0 0 1 0 2H5a1 1 0 0 1-1-1Zm0 4a1 1 0 0 1 1-1h10a1 1 0 0 1 0 2H5a1 1 0 0 1-1-1Zm1 3a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2H5Z" />
+          </svg>
+          <span className="flex-1">Notifications</span>
+          {nonLues > 0 ? (
+            <span
+              className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white"
+              aria-label={`${nonLues} notification${nonLues > 1 ? 's' : ''} non lue${nonLues > 1 ? 's' : ''}`}
+            >
+              {nonLues > 9 ? '9+' : nonLues}
             </span>
+          ) : null}
+        </NavLink>
+
+        {/* Placeholder Jalon 4 : aucune route inventée */}
+        <span
+          className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-white/45"
+          title="Disponible au Jalon 4"
+        >
+          Administration
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
+            Jalon 4
           </span>
-        ))}
+        </span>
       </nav>
 
       <div className="border-t border-white/10 px-5 py-4">

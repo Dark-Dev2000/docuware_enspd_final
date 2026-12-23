@@ -540,7 +540,14 @@ async def modifier_perimetre(
     perimetre.niveau = payload.niveau
     perimetre.id_axe = payload.id_axe
     perimetre.actif = payload.actif
-    perimetre.date_fin_mandat = payload.date_fin_mandat
+    # Semantique PATCH stricte (revue propriétaire 2026-12-23) : date_fin_mandat OMIS
+    # du corps = valeur actuelle INCHANGEE (aucun effacement silencieux — ex. on
+    # désactive un périmètre sans vouloir toucher le mandat) ; `date_fin_mandat: null`
+    # EXPLICITE = effacement volontaire du mandat. Les coordonnées du périmètre
+    # (type_perimetre, id_cible, niveau, id_axe) restent en remplacement : le client
+    # les renvoie comme à la nomination (le contrôle QUOTA les utilise tels quels).
+    if "date_fin_mandat" in payload.model_fields_set:
+        perimetre.date_fin_mandat = payload.date_fin_mandat
     # actif=false OU date_fin_mandat passee = fin de mandat EFFECTIVE : la lecture
     # (charger_perimetres_en_mandat, Jalon 3) sort déjà le mandat expiré de la file.
 

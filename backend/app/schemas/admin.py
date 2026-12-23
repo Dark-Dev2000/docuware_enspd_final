@@ -34,7 +34,11 @@ class PerimetrePatchBody(BaseModel):
     """Corps JSON EXACT de PATCH /api/admin/moderateurs/{id}/perimetre (route D).
 
     {id} du chemin = id UTILISATEUR. Le NOUVEAU perimetre est controle QUOTA en
-    comptant HORS le perimetre modifie (409 QUOTA_EXCEEDED si plein)."""
+    comptant HORS le perimetre modifie (409 QUOTA_EXCEEDED si plein).
+    Semantique des champs optionnels : type_perimetre/id_cible/niveau/id_axe sont en
+    REMPLACEMENT (le client les renvoie comme a la nomination) ; `date_fin_mandat`
+    suit la semantique PATCH — OMIS = inchangé, `null` explicite = effacement
+    volontaire du mandat (distingue via model_fields_set dans la route)."""
 
     model_config = ConfigDict(extra="forbid")
 

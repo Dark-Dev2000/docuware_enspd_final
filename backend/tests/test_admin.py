@@ -8,6 +8,8 @@
      vers le même axe plein -> 409 QUOTA_EXCEEDED.
   c. Périmètre : PATCH actif=false -> sortie de la couverture (queue vide) ;
      date_fin_mandat passée -> même effet ; date_fin_mandat passée à la création -> 422.
+  c2. Sémantique PATCH (revue 2026-12-23) : date_fin_mandat OMIS -> inchangée ;
+     null EXPLICITE -> effacement volontaire ; coordonnées en remplacement.
   d. Révocation : DELETE -> role=ETUDIANT, périmètres désactivés, 2e DELETE ->
      409 PAS_MODERATEUR ; le compte peut toujours se connecter.
   e. Journal : GET /admin/journal contient NOMINATION_MODERATEUR / DECISION_MODERATION /
@@ -304,6 +306,75 @@ async def test_c_perimetre_desactivation_et_mandat(client, creer_compte, creer_s
     )
     corps_erreur = _assert_erreur_uniforme(reponse, 422)
     assert corps_erreur["code"] == "VALIDATION_ERROR"
+
+
+# ------------------------------------------------------------------ cas c2 (revue 2026-12-23)
+async def test_c2_patch_date_fin_mandat_semantique(client, creer_compte, creer_staff):
+    """Sémantique PATCH de date_fin_mandat : OMIS = inchangé (aucun effacement
+    silencieux), `null` EXPLICITE = effacement volontaire. Les coordonnées du
+    périmètre restent en remplacement."""
+    admin = await creer_staff("G139921", "g139921@enspd-udo.cm", role="ADMINISTRATEUR")
+    ids = await _referentiels(client, admin["entetes"])
+    id_axe_gl = next(m["id_axe"] for m in ids["brut"]["modules"] if m["code"] == "GL-BDA")
+
+    etudiant = await creer_compte("24G00803", "24g00803@enspd-udo.cm")
+    futur = date.today() + timedelta(days=30)
+    reponse = await _nommer(
+        client,
+        admin["entetes"],
+        etudiant["utilisateur"]["id"],
+        id_cible=id_axe_gl,
+        date_fin_mandat=futur.isoformat(),
+    )
+    assert reponse.status_code == 201, reponse.text
+    id_perimetre = reponse.json()["perimetre"]["id"]
+    assert reponse.json()["perimetre"]["date_fin_mandat"] == futur.isoformat()
+
+    # PATCH SANS date_fin_mandat (ex. désactivation qui ne veut pas toucher le mandat)
+    # -> la date est CONSERVÉE, jamais écrasée à None
+    corps_sans_date = {
+        "id_perimetre": id_perimetre,
+        "type_perimetre": "AXE",
+        "id_cible": id_axe_gl,
+        "niveau": None,
+        "id_axe": None,
+        "actif": False,  # le scénario exact de la revue : désactiver sans toucher la date
+    }
+    reponse = await client.patch(
+        f"{MODERATEURS}/{etudiant['utilisateur']['id']}/perimetre",
+        headers=admin["entetes"],
+        json=corps_sans_date,
+    )
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["date_fin_mandat"] == futur.isoformat()
+
+    # réactivation, toujours sans la clé -> date TOUJOURS inchangée
+    reponse = await client.patch(
+        f"{MODERATEURS}/{etudiant['utilisateur']['id']}/perimetre",
+        headers=admin["entetes"],
+        json={**corps_sans_date, "actif": True},
+    )
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["date_fin_mandat"] == futur.isoformat()
+
+    # effacement VOLONTAIRE : date_fin_mandat null EXPLICITE -> mandat sans échéance
+    reponse = await client.patch(
+        f"{MODERATEURS}/{etudiant['utilisateur']['id']}/perimetre",
+        headers=admin["entetes"],
+        json={**corps_sans_date, "actif": True, "date_fin_mandat": None},
+    )
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["date_fin_mandat"] is None
+
+    # lecture (actifs_seulement) : le périmètre est bien actif SANS date de fin
+    reponse = await client.get(MODERATEURS, headers=admin["entetes"])
+    item = next(
+        m
+        for m in reponse.json()["items"]
+        if m["id_utilisateur"] == etudiant["utilisateur"]["id"]
+    )
+    assert item["perimetres"][0]["actif"] is True
+    assert item["perimetres"][0]["date_fin_mandat"] is None
 
 
 # ------------------------------------------------------------------ cas d

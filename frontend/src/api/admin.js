@@ -21,7 +21,9 @@
  *                                        id_cible, niveau?, id_axe?, actif,
  *                                        date_fin_mandat?} — {id} du chemin = id
  *                                        UTILISATEUR ; 409 QUOTA_EXCEEDED (compté HORS
- *                                        périmètre modifié)
+ *                                        périmètre modifié) ; sémantique PATCH (revue
+ *                                        2026-12-23) : date_fin_mandat omise = inchangée
+ *                                        côté back, null explicite = effacement volontaire
  *   DELETE /api/admin/moderateurs/{id}   -> 200 RevocationResponse {id_utilisateur, role,
  *                                        perimetres_desactives} ; 409 PAS_MODERATEUR
  *   GET    /api/admin/journal            query : action (préfixe), id_utilisateur, depuis,
@@ -43,11 +45,17 @@
 
 import { client } from './client.js';
 
-/** N'envoie que les clés définies (Query optionnels du back / corps extra="forbid"). */
-function nettoyer(objet) {
+/** N'envoie que les clés définies (Query optionnels du back / corps extra="forbid").
+ *
+ *  Les clés listées dans clesNulConserves sont envoyées même à null : le back
+ *  distingue « champ omis = valeur inchangée » de « null explicite = effacement
+ *  volontaire » (sémantique PATCH de date_fin_mandat, revue 2026-12-23). */
+function nettoyer(objet, clesNulConserves = []) {
   const propre = {};
   for (const [cle, valeur] of Object.entries(objet)) {
-    if (valeur !== undefined && valeur !== null && valeur !== '') {
+    if (valeur === null && clesNulConserves.includes(cle)) {
+      propre[cle] = null; // null EXPLICITE conservé (effacement volontaire côté back)
+    } else if (valeur !== undefined && valeur !== null && valeur !== '') {
       propre[cle] = valeur;
     }
   }
@@ -83,14 +91,25 @@ export function nommerModerateur(corps) {
 
 /**
  * Modifie un périmètre (actif / date_fin_mandat) — {id} du chemin = id UTILISATEUR.
- * Le corps reprend type_perimetre/id_cible/niveau du périmètre visé (le contrôle
+ * Le corps reprend type_perimetre/id_cible/niveau/id_axe du périmètre visé (le contrôle
  * QUOTA du back compte hors le périmètre modifié).
+ *
+ * date_fin_mandat suit la sémantique PATCH du back (revue 2026-12-23) : OMISE = valeur
+ * inchangée côté back ; '' ou null EXPLICITE = effacement volontaire du mandat — la
+ * chaîne vide du champ date est donc convertie en null et le null est conservé par
+ * nettoyer() au lieu d'être retiré comme les autres champs vides.
  */
 export function modifierPerimetre(idUtilisateur, corps) {
+  const corpsFinal = { ...corps };
+  if (corpsFinal.date_fin_mandat === '') corpsFinal.date_fin_mandat = null;
   return client
-    .patch(`/admin/moderateurs/${idUtilisateur}/perimetre`, nettoyer(corps), {
-      timeout: 30000,
-    })
+    .patch(
+      `/admin/moderateurs/${idUtilisateur}/perimetre`,
+      nettoyer(corpsFinal, ['date_fin_mandat']),
+      {
+        timeout: 30000,
+      }
+    )
     .then((reponse) => reponse.data); // 200 -> PerimetrePatchResponse
 }
 

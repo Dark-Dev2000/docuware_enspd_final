@@ -14,6 +14,9 @@
  *      compte courant exclu des résultats (filtrerUtilisateurCourant) ;
  *   j. Suggestion de suppression — motif vide / >1000 BLOQUANT, appel POST
  *      /moderation/requetes conforme (cible DOCUMENT, id_cible du document).
+ *   k. Sémantique PATCH de date_fin_mandat (revue 2026-12-23) — OMISE -> clé absente
+ *      du corps (inchangée côté back) ; '' / null EXPLICITE -> null envoyé (effacement
+ *      volontaire) ; les autres champs vides restent omis.
  *
  * Les mocks simulent les réponses du back (mêmes règles que les jalons précédents) :
  * vi.mock remplace src/api/client.js (baseURL /api) et l'on vérifie que la couche
@@ -37,6 +40,7 @@ vi.mock('../api/client.js', () => ({
 import { client } from '../api/client.js';
 import {
   listerUtilisateurs,
+  modifierPerimetre,
   nommerModerateur,
   revoquerModerateur,
   traiterRequete,
@@ -428,5 +432,84 @@ describe('nomination (a) — réponse 201 et rafraîchissement', () => {
       { id_utilisateur: 7, type_perimetre: 'AXE', id_cible: 5, date_fin_mandat: '2099-06-30' },
       { timeout: 30000 }
     );
+  });
+});
+
+describe('modifierPerimetre — sémantique PATCH de date_fin_mandat (revue 2026-12-23)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.patch.mockResolvedValue({
+      data: { id_perimetre: 1, actif: true, date_fin_mandat: null },
+    });
+  });
+
+  it('date_fin_mandat OMISE -> clé absente du corps (le back conserve la valeur)', async () => {
+    // scénario de la revue : désactiver un périmètre sans vouloir toucher le mandat
+    await modifierPerimetre(7, {
+      id_perimetre: 1,
+      type_perimetre: 'AXE',
+      id_cible: 5,
+      actif: false,
+    });
+    expect(client.patch).toHaveBeenLastCalledWith(
+      '/admin/moderateurs/7/perimetre',
+      { id_perimetre: 1, type_perimetre: 'AXE', id_cible: 5, actif: false },
+      { timeout: 30000 }
+    );
+  });
+
+  it("date_fin_mandat vide ('') -> null EXPLICITE (effacement volontaire du mandat)", async () => {
+    await modifierPerimetre(7, {
+      id_perimetre: 1,
+      type_perimetre: 'AXE',
+      id_cible: 5,
+      actif: true,
+      date_fin_mandat: '',
+    });
+    expect(client.patch).toHaveBeenLastCalledWith(
+      '/admin/moderateurs/7/perimetre',
+      {
+        id_perimetre: 1,
+        type_perimetre: 'AXE',
+        id_cible: 5,
+        actif: true,
+        date_fin_mandat: null,
+      },
+      { timeout: 30000 }
+    );
+  });
+
+  it('date_fin_mandat null explicite -> conservée telle quelle dans le corps', async () => {
+    await modifierPerimetre(7, {
+      id_perimetre: 1,
+      type_perimetre: 'AXE',
+      id_cible: 5,
+      actif: true,
+      date_fin_mandat: null,
+    });
+    const corps = client.patch.mock.calls.at(-1)[1];
+    expect(corps.date_fin_mandat).toBeNull();
+  });
+
+  it('les autres champs vides (niveau/id_axe) restent OMIS même avec date conservée', async () => {
+    await modifierPerimetre(7, {
+      id_perimetre: 1,
+      type_perimetre: 'AXE',
+      id_cible: 5,
+      actif: true,
+      niveau: null,
+      id_axe: null,
+      date_fin_mandat: '2099-06-30',
+    });
+    const corps = client.patch.mock.calls.at(-1)[1];
+    expect(corps).toEqual({
+      id_perimetre: 1,
+      type_perimetre: 'AXE',
+      id_cible: 5,
+      actif: true,
+      date_fin_mandat: '2099-06-30',
+    });
+    expect('niveau' in corps).toBe(false);
+    expect('id_axe' in corps).toBe(false);
   });
 });

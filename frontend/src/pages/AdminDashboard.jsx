@@ -230,7 +230,15 @@ function OngletModerateurs({ onAnnuaireRafraichi }) {
           ? { niveau: Number(edition.perimetre.niveau) }
           : {}),
         actif: actifEdition,
-        ...(dateEdition ? { date_fin_mandat: dateEdition } : {}),
+        // date_fin_mandat : sémantique PATCH du back (revue 2026-12-23) — une valeur
+        // saisie est renvoyée telle quelle, une date VIDE alors que le périmètre en
+        // avait une est un effacement VOLONTAIRE (null explicite, jamais un simple
+        // champ omis qui laisserait la valeur inchangée) ;
+        ...(dateEdition
+          ? { date_fin_mandat: dateEdition }
+          : edition.perimetre.date_fin_mandat
+            ? { date_fin_mandat: null }
+            : {}),
       });
       setEdition(null);
       await chargerListe(page);

@@ -10,9 +10,10 @@ toute route, champ JSON et règle métier viennent de lui, hors extensions expli
 # 1) Configuration
 cp .env.example .env   # puis adapter DB_URL / JWT_SECRET au besoin
 
-# 2) Via docker-compose (4 services : db, backend, worker OCR, mailpit)
-docker compose up -d
+# 2) Via docker-compose (5 services : db, backend, worker OCR, frontend, mailpit)
+docker compose up -d --build
 # API : http://localhost:8000 — documentation : http://localhost:8000/docs
+# Front (build nginx) : http://localhost:8080 — Mailpit : http://localhost:8025
 
 # 3) Ou en local hors compose (PostgreSQL disponible)
 cd backend
@@ -27,7 +28,7 @@ python -m app.tasks.ocr_worker # worker OCR (processus SÉPARÉ, jamais dans la 
 
 ```bash
 cd backend
-pytest                         # suite verte : Jalons 1-4 (46 tests : auth, dépôt/OCR, modération/recherche/versions, admin/alertes/annonces)
+pytest                         # suite verte : Jalons 1-4 (47 tests : auth, dépôt/OCR, modération/recherche/versions, admin/alertes/annonces)
 ```
 
 Les fixtures recréent la base `ged_enspd_test` puis appliquent `alembic upgrade head`, exactement comme en production.

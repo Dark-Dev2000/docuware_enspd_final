@@ -1,7 +1,7 @@
 [project]
 name = "ged-enspd-backend"
-version = "0.2.0"
-description = "GED ENSPD — API FastAPI (Jalon 2 : Dépôt, Scan OCR & Explorateur), conforme au contrat ARCHITECTURE.md"
+version = "0.4.0"
+description = "GED ENSPD — API FastAPI (Jalon 4 : Admin, Alertes & Finitions), conforme au contrat ARCHITECTURE.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",

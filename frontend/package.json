@@ -1,9 +1,9 @@
 {
   "name": "ged-enspd-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
   "type": "module",
-  "description": "GED ENSPD — Front-end React (Jalon 1 : Socle & Auth). Conforme au contrat ARCHITECTURE.md.",
+  "description": "GED ENSPD — Front-end React 18 (Vite, Tailwind, PWA) — Jalon 4 : Admin, Alertes & Finitions. Conforme au contrat ARCHITECTURE.md.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

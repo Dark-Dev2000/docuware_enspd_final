@@ -34,6 +34,36 @@ Règle de synchronisation : le back expose `/openapi.json` ; toute modification 
 3. **Jalon 3 — Modération, Versions & Recherche** : publication directe avec badges + journalisation, `BannetteValidation.jsx` (FOR UPDATE, motif obligatoire), `ApercuVersions.jsx` (rollback), recherche tsvector.
 4. **Jalon 4 — Admin, Alertes & Finitions** : `AdminDashboard.jsx` (quotas, périmètres, mandats), notifications ciblées, partage WhatsApp, archivage logique, tests E2E.
 
+## Démarrage (soutenance / jury)
+
+```bash
+# 1) Configuration — .env.example est à la racine du dépôt : le copier puis l'éditer
+cp .env.example .env
+#    Obligatoire avant toute exposition réelle : JWT_SECRET (et POSTGRES_PASSWORD en
+#    production — les valeurs par défaut ged_enspd ne valent que pour le dev local).
+
+# 2) Stack complète — 5 services (db, backend, worker OCR, frontend, mailpit)
+docker compose up -d --build
+```
+
+| Service | URL | Rôle |
+| --- | --- | --- |
+| **Frontend** | http://localhost:8080 | PWA React servie par nginx, proxy `/api` → backend |
+| **API + Swagger** | http://localhost:8000/docs | Contrat OpenAPI des 32 routes |
+| **Mailpit** | http://localhost:8025 | Courriels de vérification (dev) |
+| **PostgreSQL** | localhost:5432 | Données (volume `db_data`) |
+
+```bash
+# 3) Premier compte ADMINISTRATEUR — l'API n'expose AUCUNE auto-nomination :
+#    INSERT SQL direct documenté pas à pas dans backend/README.md (section Administration).
+
+# 4) Vérification dynamique (la base ged_enspd_test est recréée par les fixtures pytest)
+docker compose exec backend pytest
+cd frontend && npm test && npm run build
+```
+
+Mode développement hors Docker : `cd frontend && npm ci && npm run dev` (http://localhost:5173, le proxy Vite `/api` cible `localhost:8000`) pendant que `uvicorn app.main:app` et `python -m app.tasks.ocr_worker` tournent depuis `backend/`. L'OCR fonctionne en moteur `MOCK` par défaut (texte simulé, ~2 s) ; pour le moteur réel : `pip install -e ".[ocr]"` puis `OCR_ENGINE=PADDLE`.
+
 ## Documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — contrat technique partagé (source de vérité) : routes, champs JSON, règles métier, quotas de modérateurs, jalons.

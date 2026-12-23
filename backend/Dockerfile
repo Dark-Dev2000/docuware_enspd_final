@@ -1,4 +1,4 @@
-# Image du service `backend` du docker-compose (GED ENSPD — Jalon 1)
+# Image des services `backend` et `worker` du docker-compose (GED ENSPD)
 FROM python:3.12-slim
 
 # libmagic1 : requis par python-magic (Jalon 2)

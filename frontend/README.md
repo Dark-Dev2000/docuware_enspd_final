@@ -213,7 +213,7 @@ Jamais `undefined`, jamais `[object Object]`, jamais de stack trace à l'écran.
 
 ```bash
 npm run build   # sortie dans dist/, sans erreur au Jalon 4
-npm test        # Vitest 75 tests : validations Jalon 2 + Jalon 3 + Jalon 4
+npm test        # Vitest 79 tests : validations Jalon 2 + Jalon 3 + Jalon 4 (+ sémantique PATCH revue)
                 #   — admin.test.js (32) : nomination (TRONC_COMMUN sans niveau /
                 #     mandat passé bloquants, QUOTA_EXCEEDED + taux, ROLE_INCOMPATIBLE,
                 #     PAS_MODERATEUR), révocation (confirmation + DELETE), requêtes

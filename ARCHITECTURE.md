@@ -155,7 +155,7 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 | **Social** | `POST /annonces` | Enseignant / Mod / Admin | Diffusion ciblée (`CLASSE`, `PROMOTION`, `AXE`, `FILIERE`, `DEPARTEMENT`) |
 | **Admin** | `GET /admin/moderateurs` | Admin | Liste des modérateurs actifs, périmètres, mandats et taux d'occupation des quotas |
 | **Admin** | `POST /admin/moderateurs` | Admin | Nomme un utilisateur `MODERATEUR` (contrôle quota → `409` si plein) |
-| **Admin** | `PATCH /admin/moderateurs/{id}/perimetre` | Admin | Modifie dynamiquement le périmètre / `date_fin_mandat` (contrôle quota → `409`) |
+| **Admin** | `PATCH /admin/moderateurs/{id}/perimetre` | Admin | Modifie dynamiquement le périmètre / `date_fin_mandat` (contrôle quota → `409`). Sémantique PATCH (revue 2026-12-23) : `date_fin_mandat` **omise = inchangée**, `null` explicite = effacement volontaire du mandat (`model_fields_set`) ; les coordonnées (`type_perimetre`, `id_cible`, `niveau`, `id_axe`) sont en **remplacement** (renvoyées par le client comme à la nomination) |
 | **Admin** | `DELETE /admin/moderateurs/{id}` | Admin | Révoque le rôle (remet l'utilisateur en `ETUDIANT` sans supprimer le compte) |
 | **Admin** | `GET /admin/journal` | Admin | Lecture paginée de `JournalActivite` |
 | **Admin** | `GET /admin/requetes` / `POST /admin/requetes/{id}/traiter` | Admin | Traite les suggestions des modérateurs (ACCEPTEE : document → `ARCHIVE` ou compte → `SUSPENDU` ; REJETEE sans effet ; `409 DEJA_TRAITEE`) |
@@ -171,7 +171,7 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 }
 ```
 
-**État réalisé après Jalon 4 :** 32 routes exposées exactement (5 auth + 8 documents/OCR + 7 modération/versions/notifications + 12 admin/alertes/annonces). `GET /documents/search` est déclaré avant `GET /documents/{id}` (piège FastAPI). Les tables `requete_moderateur`, `avertissement` et `annonce` (migration `0005_admin_alertes`) sont exposées par les routes ci-dessus ; la table `commentaire` reste volontairement sans route, ainsi que toute messagerie — reportées après validation du propriétaire. Les codes d'erreur runtime (`409 QUOTA_EXCEEDED`, `ROLE_INCOMPATIBLE`, `PAS_MODERATEUR`, `REQUETE_EXISTANTE`, `DEJA_ARCHIVEE`, `403 COMPTE_SUSPENDU`, `HORS_PERIMETRE`...) suivent le format uniforme ci-dessus et sont vérifiés par la suite pytest (46 tests).
+**État réalisé après Jalon 4 :** 32 routes exposées exactement (5 auth + 8 documents/OCR + 7 modération/versions/notifications + 12 admin/alertes/annonces). `GET /documents/search` est déclaré avant `GET /documents/{id}` (piège FastAPI). Les tables `requete_moderateur`, `avertissement` et `annonce` (migration `0005_admin_alertes`) sont exposées par les routes ci-dessus ; la table `commentaire` reste volontairement sans route, ainsi que toute messagerie — reportées après validation du propriétaire. Les codes d'erreur runtime (`409 QUOTA_EXCEEDED`, `ROLE_INCOMPATIBLE`, `PAS_MODERATEUR`, `REQUETE_EXISTANTE`, `DEJA_ARCHIVEE`, `403 COMPTE_SUSPENDU`, `HORS_PERIMETRE`...) suivent le format uniforme ci-dessus et sont vérifiés par la suite pytest (47 tests, dont la sémantique PATCH de la revue 2026-12-23).
 
 ## 7. Conventions UI React (Responsive Mobile, Tablette & PC)
 

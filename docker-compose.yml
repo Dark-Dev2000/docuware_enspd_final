@@ -1,21 +1,24 @@
-# GED ENSPD — Jalon 2 « Dépôt, Scan OCR & Explorateur »
-# Quatre services : db (PostgreSQL 16) + backend (FastAPI/uvicorn) + worker (OCR async) + mailpit (SMTP de dev)
-# Aucun secret en dur : toutes les variables proviennent du fichier .env (voir .env.example)
+# GED ENSPD — Jalon 4 « Admin, Alertes & Finitions »
+# Cinq services : db (PostgreSQL 16) + backend (FastAPI/uvicorn) + worker (OCR async)
+#               + frontend (React build servi par nginx, proxy /api) + mailpit (SMTP de dev)
+# Aucun secret en dur : toutes les variables proviennent du fichier .env (voir .env.example).
+# ATTENTION soutenance / production : changer OBLIGATOIREMENT JWT_SECRET et
+# POSTGRES_PASSWORD dans .env — les valeurs ci-dessous ne sont que des defaults de dev.
 
 services:
   db:
     image: postgres:16-alpine
     container_name: ged_enspd_db
     environment:
-      POSTGRES_USER: ged_enspd
-      POSTGRES_PASSWORD: ged_enspd
-      POSTGRES_DB: ged_enspd
+      POSTGRES_USER: ${POSTGRES_USER:-ged_enspd}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ged_enspd}
+      POSTGRES_DB: ${POSTGRES_DB:-ged_enspd}
     ports:
       - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ged_enspd -d ged_enspd"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ged_enspd} -d ${POSTGRES_DB:-ged_enspd}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -29,7 +32,7 @@ services:
     env_file: .env
     environment:
       # Dans le reseau compose, la base est le service "db" et Mailpit le service "mailpit".
-      DB_URL: postgresql+asyncpg://ged_enspd:ged_enspd@db:5432/ged_enspd
+      DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/${POSTGRES_DB:-ged_enspd}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
     ports:
@@ -60,7 +63,7 @@ services:
     container_name: ged_enspd_worker
     env_file: .env
     environment:
-      DB_URL: postgresql+asyncpg://ged_enspd:ged_enspd@db:5432/ged_enspd
+      DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/${POSTGRES_DB:-ged_enspd}
     command: python -m app.tasks.ocr_worker
     volumes:
       - ./backend:/app/backend
@@ -68,6 +71,30 @@ services:
       - backend_storage:/app/backend/storage
     depends_on:
       db:
+        condition: service_healthy
+    # Le worker boucle sur la base : un healthcheck asyncpg verifie sa dependance vitale
+    # (base joignable). Si la base tombe, le worker passe "unhealthy" et `docker compose ps`
+    # le montre immediatement (il reprend seul la boucle quand la base revient).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import asyncio, os, asyncpg; asyncio.run(asyncpg.connect(os.environ['DB_URL'].replace('postgresql+asyncpg://', 'postgresql://'), timeout=3))"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    # Front React 18 (Vite) construit puis servi par nginx : assets statiques + SPA +
+    # proxy /api -> backend (VITE_API_BASE_URL=/api, relatif, est cuit au build).
+    # En DEV, le front reste lanceable hors Docker : cd frontend && npm run dev (:5173).
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: ged_enspd_frontend
+    ports:
+      - "8080:80" # http://localhost:8080 — ne conflite pas avec le dev Vite (:5173)
+    depends_on:
+      backend:
         condition: service_healthy
     restart: unless-stopped
 

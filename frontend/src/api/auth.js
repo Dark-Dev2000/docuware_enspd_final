@@ -58,6 +58,29 @@ export function refreshToken(refresh_token) {
     .then((reponse) => reponse.data);
 }
 
+/** M5b (revue 2026-12-24) : renvoi du lien de vérification d'un compte en attente.
+ * La réponse est TOUJOURS générique côté back (pas d'énumération de matricules). */
+export function renvoyerLienVerification(matricule) {
+  return client
+    .post('/auth/renvoi-verif', { matricule })
+    .then((reponse) => reponse.data); // -> {message}
+}
+
+/** M5c (revue 2026-12-24) : mot de passe oublié — demande d'un lien de réinitialisation.
+ * La réponse est TOUJOURS générique côté back (pas de fuite d'existence d'e-mail). */
+export function motDePasseOublie(email) {
+  return client
+    .post('/auth/mot-de-passe-oublie', { email })
+    .then((reponse) => reponse.data); // -> {message}
+}
+
+/** M5c : consommateur du jeton de réinitialisation (valable 30 minutes). */
+export function reinitialiserMotDePasse({ token, nouveau_mot_de_passe }) {
+  return client
+    .post('/auth/reinitialisation-mot-de-passe', { token, nouveau_mot_de_passe })
+    .then((reponse) => reponse.data); // -> {message}
+}
+
 /** Profil courant (rôle + périmètres actifs si MODERATEUR). */
 export function me() {
   return client.get('/auth/me').then((reponse) => reponse.data); // -> UtilisateurPublic

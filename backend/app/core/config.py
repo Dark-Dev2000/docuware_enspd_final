@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     smtp_from: str = "no-reply@enspd-udo.cm"
     email_verify_base_url: str = "http://localhost:5173/verification"
+    # M5c (revue 2026-12-24) : page front du mot de passe oublié (jeton en query ?token=)
+    email_reset_base_url: str = "http://localhost:5173/reinitialisation"
 
     # ---- Comportement dev ----
     # true  : le backend N'appelle PAS le SMTP et logue le lien de verification complet dans stdout

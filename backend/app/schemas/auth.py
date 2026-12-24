@@ -31,6 +31,31 @@ class VerifyEmailRequest(BaseModel):
     token: str = Field(min_length=1)
 
 
+class RenvoiVerifRequest(BaseModel):
+    """M5b (revue 2026-12-24) : renvoi du lien de vérification."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    matricule: str = Field(min_length=1, max_length=20, examples=["24G00333"])
+
+
+class MotDePasseOublieRequest(BaseModel):
+    """M5c (revue 2026-12-24) : demande de réinitialisation par e-mail."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
+class ReinitialisationMotDePasseRequest(BaseModel):
+    """M5c : consommateur du jeton de réinitialisation (30 minutes)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1)
+    nouveau_mot_de_passe: str = Field(min_length=8, max_length=128)
+
+
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

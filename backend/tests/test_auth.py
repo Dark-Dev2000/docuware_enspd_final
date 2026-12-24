@@ -154,19 +154,37 @@ async def test_b_flux_complet_register_verify_login_me_refresh(client, caplog):
 
 
 # ------------------------------------------------------------------ cas c
-async def test_c_doublons_matricule_et_email(client):
+async def test_c_doublons_matricule_et_email(client, caplog):
     r = await _inscrire(client, "24G00335", "24g00335@enspd-udo.cm")
     assert r.status_code == 201, r.text
 
-    # Re-inscription avec le MEME matricule -> 409 (JSON uniforme)
+    # M5a (revue 2026-12-24) : réinscription du MÊME matricule alors que le compte est
+    # JAMAIS vérifié -> le compte en attente est REMPLACÉ (le matricule ne peut plus
+    # être squatté) — 201 avec l'e-mail du nouveau demandeur.
     r = await _inscrire(client, "24G00335", "autre.email@enspd-udo.cm")
-    corps = _assert_erreur_uniforme(r, 409)
-    assert corps["code"] == "MATRICULE_DEJA_UTILISE"
+    assert r.status_code == 201, r.text
+    assert r.json()["email"] == "autre.email@enspd-udo.cm"
 
-    # Re-inscription avec le MEME e-mail -> 409 (JSON uniforme)
+    # le premier e-mail a été libéré par le remplacement -> réinscriptible
+    r = await _inscrire(client, "24G00335", "24g00335@enspd-udo.cm")
+    assert r.status_code == 201, r.text
+
+    # e-mail pris par un compte encore EN ATTENTE (autre matricule) -> 409
     r = await _inscrire(client, "24G00336", "24g00335@enspd-udo.cm")
     corps = _assert_erreur_uniforme(r, 409)
     assert corps["code"] == "EMAIL_DEJA_UTILISE"
+
+    # M5a contrôle : un compte VÉRIFIÉ reste protégé -> 409 MATRICULE_DEJA_UTILISE
+    caplog.clear()  # ne conserver que le lien émis POUR ce compte
+    with caplog.at_level(logging.WARNING, logger="ged_enspd.email"):
+        r = await _inscrire(client, "24G00337", "verifie.m5c@enspd-udo.cm")
+        assert r.status_code == 201, r.text
+        jeton = _extraire_jeton_verification(caplog)
+    r = await client.post(f"{BASE}/verify-email", json={"token": jeton})
+    assert r.status_code == 200, r.text
+    r = await _inscrire(client, "24G00337", "attaque.m5c@enspd-udo.cm")
+    corps = _assert_erreur_uniforme(r, 409)
+    assert corps["code"] == "MATRICULE_DEJA_UTILISE"
 
 
 # ------------------------------------------------------------------ cas d

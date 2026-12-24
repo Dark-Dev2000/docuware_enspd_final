@@ -116,6 +116,13 @@ export function libelleErreur(erreur) {
       }
       return messageBack;
 
+    case 429:
+      // M5d (revue 2026-12-24) : anti-bruteforce — 10 échecs de connexion en 15 min
+      if (code === 'TROP_DE_TENTATIVES') {
+        return 'Trop de tentatives de connexion : réessayez dans 15 minutes.';
+      }
+      return 'Trop de requêtes. Réessayez dans un instant.';
+
     case 401:
       if (code === 'IDENTIFIANTS_INVALIDE' || code === 'IDENTIFIANTS_INVALIDES') {
         return 'Matricule ou mot de passe incorrect.';

@@ -25,9 +25,12 @@ REGEX_ENSEIGNANT_AIGLES = re.compile(r"^1[0-9]{6}$")  # ex. 1234567 (reforme MIN
 TYPE_ACCESS = "access"
 TYPE_REFRESH = "refresh"
 TYPE_VERIFICATION_EMAIL = "verification_email"
+TYPE_REINITIALISATION_MDP = "reinitialisation_mdp"  # M5c (revue 2026-12-24)
 
 # Lien de verification valable 48 h (la duree d'expiration des access/refresh vient du .env)
 DUREE_VERIFICATION_EMAIL = timedelta(hours=48)
+# M5c : jeton de réinitialisation de mot de passe court (30 minutes)
+DUREE_REINITIALISATION_MDP = timedelta(minutes=30)
 
 
 # ------------------------------------------------------------------ mots de passe
@@ -82,6 +85,34 @@ def creer_refresh_token(id_utilisateur: int) -> str:
         sub=str(id_utilisateur),
         type_token=TYPE_REFRESH,
         duree=timedelta(days=get_settings().refresh_token_expire_days),
+    )
+
+
+def creer_refresh_token_avec_jti(id_utilisateur: int) -> tuple[str, str]:
+    """M5e (revue 2026-12-24) : refresh token + son jti — le jti est mémorisé en base
+    (utilisateur.refresh_jti_courant) pour la rotation : un refresh déjà consommé
+    (jti != courant) est refusé 401 TOKEN_INVALIDE."""
+    jeton = _creer_jwt(
+        sub=str(id_utilisateur),
+        type_token=TYPE_REFRESH,
+        duree=timedelta(days=get_settings().refresh_token_expire_days),
+    )
+    return jeton, decoder_payload_sans_valider(jeton)["jti"]
+
+
+def decoder_payload_sans_valider(token: str) -> dict:
+    """Décode SANS vérifier la signature (usage interne : lire le jti du token
+    qu'on vient de créer soi-même)."""
+    reglages = get_settings()
+    return jwt.decode(token, reglages.jwt_secret, algorithms=[reglages.jwt_algorithm])
+
+
+def creer_token_reinitialisation_mdp(id_utilisateur: int) -> str:
+    """M5c : jeton de réinitialisation de mot de passe (30 minutes)."""
+    return _creer_jwt(
+        sub=str(id_utilisateur),
+        type_token=TYPE_REINITIALISATION_MDP,
+        duree=DUREE_REINITIALISATION_MDP,
     )
 
 

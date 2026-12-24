@@ -13,7 +13,12 @@
 
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { register as apiRegister, referentielsInscription } from '../api/auth.js';
+import {
+  motDePasseOublie,
+  register as apiRegister,
+  referentielsInscription,
+  renvoyerLienVerification,
+} from '../api/auth.js';
 import Alerte from '../components/common/Alerte.jsx';
 import Logo from '../components/common/Logo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -54,7 +59,7 @@ export default function Connexion() {
   const [params] = useSearchParams();
   const sessionExpiree = params.get('session') === 'expiree';
 
-  // Onglets : mode (Connexion / Inscription) puis profil d'inscription
+  // Onglets : mode (Connexion / Inscription / Oubli M5c) puis profil d'inscription
   const [mode, setMode] = useState('connexion');
   const [profil, setProfil] = useState(PROFILS.ETUDIANT);
 
@@ -63,6 +68,11 @@ export default function Connexion() {
   const [nom, setNom] = useState('');
   const [prenom, setPrenom] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
+  // M5c : e-mail du formulaire « mot de passe oublié » + retour générique
+  const [emailOubli, setEmailOubli] = useState('');
+  const [messageOubli, setMessageOubli] = useState(null); // {type:'succes'|'erreur', texte}
+  // M5b : renvoi du lien de vérification depuis l'erreur 403 EMAIL_NON_VERIFIE
+  const [messageRenvoi, setMessageRenvoi] = useState(null); // {type, texte}
   // B3 : rattachement promotion + département (obligatoire pour le profil Étudiant)
   const [referentielsInscription, setReferentielsInscription] = useState(null);
   const [idPromotion, setIdPromotion] = useState('');
@@ -83,12 +93,61 @@ export default function Connexion() {
   const reinitialiserMessages = () => {
     setErreursChamps({});
     setErreurGlobale(null);
+    setMessageOubli(null);
+    setMessageRenvoi(null);
   };
 
   const changerMode = (nouveauMode) => {
     setMode(nouveauMode);
     reinitialiserMessages();
   };
+
+  /* M5c : demande de réinitialisation (réponse générique du back, aucun indice) */
+  async function soumettreOubli(evenement) {
+    evenement.preventDefault();
+    setMessageOubli(null);
+    const adresse = emailOubli.trim().toLowerCase();
+    if (!adresse || !REGEX_EMAIL.test(adresse)) {
+      setMessageOubli({ type: 'erreur', texte: "Adresse e-mail invalide (ex. prenom.nom@enspd-udo.cm)." });
+      return;
+    }
+    setEnCours(true);
+    try {
+      const retour = await motDePasseOublie(adresse);
+      setMessageOubli({
+        type: 'succes',
+        texte: retour?.message ??
+          'Si cette adresse correspond à un compte actif, un lien de réinitialisation vient de partir.',
+      });
+      setEmailOubli('');
+    } catch (erreurApi) {
+      setMessageOubli({ type: 'erreur', texte: libelleErreur(erreurApi) });
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  /* M5b : renvoi du lien de vérification (depuis l'erreur 403 EMAIL_NON_VERIFIE) */
+  async function renvoyerLien() {
+    const matriculeNormalise = normaliserMatricule(matricule);
+    if (!matriculeNormalise) {
+      setMessageRenvoi({ type: 'erreur', texte: 'Saisissez votre matricule puis réessayez.' });
+      return;
+    }
+    setMessageRenvoi(null);
+    setEnCours(true);
+    try {
+      const retour = await renvoyerLienVerification(matriculeNormalise);
+      setMessageRenvoi({
+        type: 'succes',
+        texte: retour?.message ?? 'Si votre compte est en attente, un nouveau lien vient de partir.',
+      });
+    } catch (erreurApi) {
+      setMessageRenvoi({ type: 'erreur', texte: libelleErreur(erreurApi) });
+    } finally {
+      setEnCours(false);
+    }
+  }
 
   const changerProfil = (nouveauProfil) => {
     setProfil(nouveauProfil);
@@ -313,18 +372,73 @@ export default function Connexion() {
                     </button>
                   ) : null}
                   {erreurGlobale.emailNonVerifie ? (
-                    <Link
-                      to="/verification"
-                      className="mt-2 inline-flex rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-clair"
-                    >
-                      Aller à l'écran de vérification
-                    </Link>
+                    <div className="mt-2 space-y-2">
+                      <Link
+                        to="/verification"
+                        className="inline-flex rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-clair"
+                      >
+                        Aller à l'écran de vérification
+                      </Link>
+                      <div>
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-accent underline-offset-2 hover:underline"
+                          onClick={renvoyerLien}
+                        >
+                          Renvoyer le lien de vérification
+                        </button>
+                        {messageRenvoi ? (
+                          <p
+                            role="status"
+                            className={`mt-1 text-xs ${messageRenvoi.type === 'succes' ? 'text-accent' : 'text-red-600'}`}
+                          >
+                            {messageRenvoi.texte}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
                   ) : null}
                 </Alerte>
               </div>
             ) : null}
 
-            {mode === 'connexion' ? (
+            {mode === 'oubli' ? (
+              /* M5c : formulaire « mot de passe oublié » — réponse toujours générique */
+              <form className="mt-4 space-y-4" onSubmit={soumettreOubli} noValidate>
+                <h1 className="text-lg font-bold text-slate-800">Mot de passe oublié</h1>
+                {messageOubli ? (
+                  <Alerte type={messageOubli.type === 'succes' ? 'succes' : 'erreur'}>
+                    {messageOubli.texte}
+                  </Alerte>
+                ) : null}
+                <div>
+                  <label className="etiquette" htmlFor="email-oubli">
+                    E-mail institutionnel
+                  </label>
+                  <input
+                    id="email-oubli"
+                    type="email"
+                    className="champ"
+                    value={emailOubli}
+                    onChange={(e) => setEmailOubli(e.target.value)}
+                    placeholder="prenom.nom@enspd-udo.cm"
+                    autoComplete="email"
+                  />
+                </div>
+                <button type="submit" className="btn-primaire" disabled={enCours}>
+                  {enCours ? 'Envoi en cours…' : 'Envoyer le lien de réinitialisation'}
+                </button>
+                <p className="text-center text-xs text-slate-500">
+                  <button
+                    type="button"
+                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    onClick={() => changerMode('connexion')}
+                  >
+                    Retour à la connexion
+                  </button>
+                </p>
+              </form>
+            ) : mode === 'connexion' ? (
               <form className="mt-4 space-y-4" onSubmit={soumettreConnexion} noValidate>
                 <div>
                   <label className="etiquette" htmlFor="matricule-connexion">
@@ -358,6 +472,16 @@ export default function Connexion() {
                 <button type="submit" className="btn-primaire" disabled={enCours}>
                   {enCours ? 'Connexion en cours…' : 'Se connecter'}
                 </button>
+                {/* M5c : mot de passe oublié */}
+                <p className="text-center text-xs text-slate-500">
+                  <button
+                    type="button"
+                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    onClick={() => changerMode('oubli')}
+                  >
+                    Mot de passe oublié ?
+                  </button>
+                </p>
                 <p className="text-center text-xs text-slate-500">
                   Pas encore de compte ?{' '}
                   <button

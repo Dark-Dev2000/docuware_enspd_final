@@ -1,0 +1,100 @@
+/* Tests unitaires (Vitest) — lot B M5 « durcissement auth » (revue 2026-12-24) :
+ *
+ *   a. renvoyerLienVerification (api/auth.js) — POST /auth/renvoi-verif corps
+ *      EXACT {matricule} (extra="forbid" du back) ;
+ *   b. motDePasseOublie — POST /auth/mot-de-passe-oublie corps EXACT {email} ;
+ *   c. reinitialiserMotDePasse — POST /auth/reinitialisation-mot-de-passe corps
+ *      EXACT {token, nouveau_mot_de_passe} ;
+ *   d. 429 TROP_DE_TENTATIVES -> libellé dédié « Trop de tentatives de connexion »
+ *      (anti-bruteforce M5d).
+ *
+ * Mock axios (vi.mock client.js) comme les jalons précédents.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../api/client.js', () => ({
+  client: {
+    get: vi.fn(() => Promise.resolve({ data: {} })),
+    post: vi.fn(() => Promise.resolve({ data: {} })),
+    patch: vi.fn(() => Promise.resolve({ data: {} })),
+    delete: vi.fn(() => Promise.resolve({ data: {} })),
+  },
+}));
+
+import { client } from '../api/client.js';
+import { motDePasseOublie, reinitialiserMotDePasse, renvoyerLienVerification } from '../api/auth.js';
+import { libelleErreur } from '../utils/erreurs.js';
+
+beforeEach(() => {
+  client.post.mockClear();
+  client.post.mockImplementation(() => Promise.resolve({ data: {} }));
+});
+
+describe('renvoyerLienVerification (M5b)', () => {
+  it('POST /auth/renvoi-verif avec le corps EXACT {matricule}', async () => {
+    client.post.mockResolvedValueOnce({ data: { message: 'ok générique' } });
+    const retour = await renvoyerLienVerification('24G00333');
+    expect(client.post).toHaveBeenCalledWith('/auth/renvoi-verif', { matricule: '24G00333' });
+    expect(retour.message).toBe('ok générique');
+  });
+
+  it("la réponse générique est affichée telle quelle (pas d'énumération)", async () => {
+    client.post.mockResolvedValueOnce({
+      data: { message: 'Si votre compte est en attente de verification, un nouveau lien vient de partir.' },
+    });
+    const retour = await renvoyerLienVerification('G133656');
+    expect(retour.message).toContain('un nouveau lien vient de partir');
+  });
+});
+
+describe('motDePasseOublie (M5c)', () => {
+  it('POST /auth/mot-de-passe-oublie avec le corps EXACT {email}', async () => {
+    client.post.mockResolvedValueOnce({ data: { message: 'lien parti' } });
+    const retour = await motDePasseOublie('Prof.Test@enspd-udo.cm');
+    expect(client.post).toHaveBeenCalledWith('/auth/mot-de-passe-oublie', {
+      email: 'Prof.Test@enspd-udo.cm',
+    });
+    expect(retour.message).toBe('lien parti');
+  });
+});
+
+describe('reinitialiserMotDePasse (M5c)', () => {
+  it('POST /auth/reinitialisation-mot-de-passe corps EXACT {token, nouveau_mot_de_passe}', async () => {
+    client.post.mockResolvedValueOnce({ data: { message: 'réinitialisé' } });
+    const retour = await reinitialiserMotDePasse({
+      token: 'a.b.c',
+      nouveau_mot_de_passe: 'NouveauMotDePasse#2027',
+    });
+    expect(client.post).toHaveBeenCalledWith('/auth/reinitialisation-mot-de-passe', {
+      token: 'a.b.c',
+      nouveau_mot_de_passe: 'NouveauMotDePasse#2027',
+    });
+    expect(retour.message).toBe('réinitialisé');
+  });
+
+  it('401 TOKEN_EXPIRE -> libellé dédié (lien expiré, redemander)', () => {
+    expect(
+      libelleErreur({ status: 401, code: 'TOKEN_EXPIRE', message: 'expiré', details: {} })
+    ).toContain('invalide ou expiré');
+  });
+});
+
+describe('anti-bruteforce M5d : libellé 429', () => {
+  it('429 TROP_DE_TENTATIVES -> message dédié avec la durée du blocage', () => {
+    expect(
+      libelleErreur({
+        status: 429,
+        code: 'TROP_DE_TENTATIVES',
+        message: 'Trop de tentatives de connexion. Reessayez dans 15 minutes.',
+        details: {},
+      })
+    ).toBe('Trop de tentatives de connexion : réessayez dans 15 minutes.');
+  });
+
+  it('429 sans code connu -> libellé générique « Trop de requêtes »', () => {
+    expect(libelleErreur({ status: 429, code: 'AUTRE', message: '', details: {} })).toBe(
+      'Trop de requêtes. Réessayez dans un instant.'
+    );
+  });
+});

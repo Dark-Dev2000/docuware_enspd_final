@@ -42,6 +42,7 @@ import Explorateur from './pages/Explorateur.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Recherche from './pages/Recherche.jsx';
 import VerificationEmail from './pages/VerificationEmail.jsx';
+import ReinitialisationMotDePasse from './pages/ReinitialisationMotDePasse.jsx';
 import { MESSAGE_GARDE_ADMIN } from './utils/admin.js';
 import { MESSAGE_GARDE_ANNONCES } from './utils/annonces.js';
 
@@ -103,6 +104,8 @@ export default function App() {
       />
       <Route path="/verification" element={<VerificationEmail />} />
       <Route path="/verifier-email" element={<VerificationEmail />} />
+      {/* M5c (revue 2026-12-24) : page consommée par le lien du mot de passe oublié */}
+      <Route path="/reinitialisation" element={<ReinitialisationMotDePasse />} />
       <Route
         path="/"
         element={

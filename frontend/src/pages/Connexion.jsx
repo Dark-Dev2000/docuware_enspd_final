@@ -74,15 +74,15 @@ export default function Connexion() {
   // M5b : renvoi du lien de vérification depuis l'erreur 403 EMAIL_NON_VERIFIE
   const [messageRenvoi, setMessageRenvoi] = useState(null); // {type, texte}
   // B3 : rattachement promotion + département (obligatoire pour le profil Étudiant)
-  const [referentielsInscription, setReferentielsInscription] = useState(null);
+  const [referentielsInscriptionDonnees, setReferentielsInscriptionDonnees] = useState(null);
   const [idPromotion, setIdPromotion] = useState('');
   const [idDepartement, setIdDepartement] = useState('');
 
   useEffect(() => {
     // Route PUBLIQUE du back (B3) : le formulaire d'inscription n'est pas authentifié.
     referentielsInscription()
-      .then(setReferentielsInscription)
-      .catch(() => setReferentielsInscription(null)); // selects vides : le back revalide
+      .then(setReferentielsInscriptionDonnees)
+      .catch(() => setReferentielsInscriptionDonnees(null)); // selects vides : le back revalide
   }, []);
 
   const [erreursChamps, setErreursChamps] = useState({});
@@ -569,7 +569,7 @@ export default function Connexion() {
                       onChange={(e) => setIdPromotion(e.target.value)}
                     >
                       <option value="">— Choisir la promotion —</option>
-                      {(referentielsInscription?.promotions ?? []).map((p) => (
+                      {(referentielsInscriptionDonnees?.promotions ?? []).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.libelle} ({p.code})
                         </option>
@@ -587,7 +587,7 @@ export default function Connexion() {
                       onChange={(e) => setIdDepartement(e.target.value)}
                     >
                       <option value="">— Choisir le département —</option>
-                      {(referentielsInscription?.departements ?? []).map((d) => (
+                      {(referentielsInscriptionDonnees?.departements ?? []).map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.nom} ({d.code})
                         </option>

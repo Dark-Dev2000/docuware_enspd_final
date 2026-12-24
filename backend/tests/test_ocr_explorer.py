@@ -320,9 +320,21 @@ async def test_l_ocr_echec_api_reste_operationnelle(client, creer_compte, monkey
     from app.core.config import get_settings
     from app.tasks.ocr_worker import traiter_jobs_disponibles
 
-    # moteur PADDLE : extras OCR NON installes dans l'environnement de test -> ECHEC du job
+    # moteur PADDLE : le moteur est rendu INDISPONIBLE de façon déterministe
+    # (simulation des extras OCR absents). L'ancienne méthode — s'appuyer sur
+    # l'absence réelle du paquet paddleocr — cassait dès que les extras sont
+    # installés (l'environnement réel installe ".[ocr]") : le job réussissait
+    # au lieu d'échouer. La simulation garde l'intention du cas L intacte.
     reglages = get_settings()
     monkeypatch.setattr(reglages, "ocr_engine", "PADDLE")
+    from app.services import ocr_service
+
+    def _moteur_indisponible(*args, **kwargs):
+        raise ocr_service.ErreurMoteurOcr(
+            "PaddleOCR est indisponible : installez les extras OCR (simulation)."
+        )
+
+    monkeypatch.setattr(ocr_service, "_initialiser_moteur", _moteur_indisponible)
 
     etudiant = await creer_compte(
         "24G00507", "24g00507@enspd-udo.cm", id_promotion=1, id_departement=1

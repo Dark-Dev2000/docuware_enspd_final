@@ -89,6 +89,30 @@ async def _moteur_paddle_async(images: list[bytes], callback: ProgressionCallbac
     return resultat
 
 
+def _desactiver_mkldnn() -> None:
+    """B-revue 2026-12-24 : contournement du bug paddlepaddle >= 3.3 CPU.
+
+    L'exécuteur PIR + oneDNN plante sur les modèles PP-OCRv5 avec
+    « NotImplementedError: ConvertPirAttribute2RuntimeAttribute not support
+    [pir::ArrayAttribute<pir::DoubleAttribute>] ». On force run_mode='paddle'
+    en désactivant le drapeau ENABLE_MKLDNN_BYDEFAULT (patch des DEUX namespaces :
+    paddlex.utils.flags ET la copie locale importée par pp_option).
+    Sans effet sur paddle 2.x (module absent) : chaque patch est best-effort.
+    """
+    import importlib
+
+    for chemin in (
+        "paddlex.utils.flags",
+        "paddlex.inference.models.runners.paddle_static.config.pp_option",
+    ):
+        try:
+            module = importlib.import_module(chemin)
+            if hasattr(module, "ENABLE_MKLDNN_BYDEFAULT"):
+                module.ENABLE_MKLDNN_BYDEFAULT = False
+        except Exception:  # noqa: BLE001 — patch best-effort, jamais bloquant
+            continue
+
+
 def _initialiser_moteur():
     """B2 (revue 2026-12-24) : init compatible PaddleOCR 2.x ET 3.x.
     3.x REFUSE show_log (ValueError, pas TypeError) et cls. On essaie du plus récent
@@ -99,8 +123,23 @@ def _initialiser_moteur():
         raise ErreurMoteurOcr(
             "PaddleOCR est indisponible : installez les extras OCR (pip install -e \".[ocr]\")."
         ) from exc
+    _desactiver_mkldnn()
     lang = get_settings().ocr_lang
+    # B-revue 2026-12-24 : le déploiement CPU réel (4 Go, 2 vCPU) ne peut pas charger
+    # les modèles « medium » par défaut de PaddleOCR 3.x pour les langues latines
+    # (OOM kill à ~3,5 Go). On épingle EXPLICITEMENT les modèles mobiles PP-OCRv5
+    # (précision suffisante sur documents photographiés, ~250 Mo en mémoire) et on
+    # limite les threads. Les essais suivants conservent le repli 2.x / auto 3.x.
     essais = (
+        {
+            "lang": lang,
+            "text_detection_model_name": "PP-OCRv5_mobile_det",
+            "text_recognition_model_name": "PP-OCRv5_mobile_rec",
+            "use_doc_orientation_classify": False,
+            "use_doc_unwarping": False,
+            "use_textline_orientation": True,
+            "cpu_threads": 2,
+        },
         {"lang": lang},
         {"lang": lang, "show_log": False},
         {"lang": lang, "use_angle_cls": True, "show_log": False},
@@ -143,6 +182,33 @@ def _extraire_lignes(brut: object) -> list[str]:
     return lignes
 
 
+_TAILLE_MAX_PIXELS = 2000  # côté long : une photo smartphone 4K dépasse la mémoire du conteneur CPU
+
+
+def _image_adaptee(image: bytes) -> bytes:
+    """Réduit une photographie trop grande (smartphone) avant l'OCR.
+
+    Le worker CPU réel dispose de ~4 Go : une photo 3072x4080 déclenchait un OOM
+    kill du worker. 2000 px de côté long conservent une précision OCR excellente
+    sur un document A4 photographié. Best-effort : image illisible -> octets bruts.
+    """
+    try:
+        import io as _io
+
+        from PIL import Image
+
+        with Image.open(_io.BytesIO(image)) as im:
+            if max(im.size) <= _TAILLE_MAX_PIXELS:
+                return image
+            im = im.convert("RGB")
+            im.thumbnail((_TAILLE_MAX_PIXELS, _TAILLE_MAX_PIXELS))
+            sortie = _io.BytesIO()
+            im.save(sortie, format="JPEG", quality=88)
+            return sortie.getvalue()
+    except Exception:  # noqa: BLE001 — image exotique : on tente les octets bruts
+        return image
+
+
 def _moteur_paddle(images: list[bytes]) -> ResultatOcr:
     """PaddleOCR reel : redressement + extraction texte + PDF recherchable.
 
@@ -158,7 +224,7 @@ def _moteur_paddle(images: list[bytes]) -> ResultatOcr:
         with tempfile.TemporaryDirectory() as dossier:
             for index, image in enumerate(images, start=1):
                 chemin_image = Path(dossier) / f"page_{index:02d}.png"
-                chemin_image.write_bytes(image)
+                chemin_image.write_bytes(_image_adaptee(image))
                 # B2 : JAMAIS de cls= (refusé en 3.x) — le moteur gère l'orientation seul
                 brut = moteur.ocr(str(chemin_image))
                 textes_pages.append("\n".join(_extraire_lignes(brut)))

@@ -90,6 +90,9 @@ ged-enspd/
   * `ENSEIGNANT` (ancien SIGIPES/ANTILOPE) : `^[A-Z][0-9]{6}$` (ex. `G133656`).
   * `ENSEIGNANT` (AIGLES, réforme MINFOPRA 2025) : `^1[0-9]{6}$`.
 * **Sécurité :** vérification obligatoire par **e-mail institutionnel** (`email_verifie = true`) avant l'activation du compte pour bloquer toute usurpation de matricule lors de la première inscription.
+* **Revue 2026-12-24 (C4, arbitrée « les deux ») :** le profil `ENSEIGNANT` exige en plus un domaine e-mail INSTITUTIONNEL (`DOMAINES_INSTITUTIONNELS`, défaut `enspd-udo.cm,udo.cm` — un matricule inventé + Gmail est refusé `422 DOMAINE_NON_INSTITUTIONNEL`) ET une validation MANUELLE de l'administration : après vérification de son e-mail, le compte reste `EN_ATTENTE_VALIDATION` (login/API 403 `COMPTE_EN_VALIDATION`) jusqu'à `POST /api/admin/utilisateurs/{id}/activer-enseignant`. Les `ETUDIANT` passent directement `ACTIF`.
+* **Revue 2026-12-24 (M5a) :** un compte encore `EN_ATTENTE_EMAIL` (jamais vérifié) ne bloque pas le matricule de son vrai propriétaire — la réinscription remplace le compte en attente ; un compte VÉRIFIÉ reste protégé (`409 MATRICULE_DEJA_UTILISE`).
+* **Revue 2026-12-24 (M5b/M5c/M5d/M5e) :** renvoi du lien de vérification (`/auth/renvoi-verif`), mot de passe oublié (`/auth/mot-de-passe-oublie` + `/auth/reinitialisation-mot-de-passe`, jeton 30 min, sessions invalidées), anti-bruteforce (10 échecs/15 min -> `429 TROP_DE_TENTATIVES`), rotation du refresh token par `jti`.
 
 ### 4.2 Rôles & workflow de validation différencié
 
@@ -116,7 +119,7 @@ ged-enspd/
 
 Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatages en UTC.
 
-1. **`utilisateur`** : `id`, `matricule` (UK), `email` (UK), `email_verifie` (bool), `nom`, `prenom`, `mot_de_passe_hash`, `role` (`ETUDIANT | ENSEIGNANT | MODERATEUR | ADMINISTRATEUR`), `statut_compte` (`ACTIF | SUSPENDU | EN_ATTENTE_EMAIL`), `id_promotion` (FK nullable), `id_departement` (FK nullable), `date_creation`.
+1. **`utilisateur`** : `id`, `matricule` (UK), `email` (UK), `email_verifie` (bool), `nom`, `prenom`, `mot_de_passe_hash`, `role` (`ETUDIANT | ENSEIGNANT | MODERATEUR | ADMINISTRATEUR`), `statut_compte` (`ACTIF | SUSPENDU | EN_ATTENTE_EMAIL | EN_ATTENTE_VALIDATION`), `id_promotion` (FK nullable), `id_departement` (FK nullable), `date_creation`, + revue 2026-12-24 (migration 0006) : `role_avant_nomination` (M4, restauration à la révocation), `refresh_jti_courant` (M5e, rotation).
 2. **`departement`**, **`filiere`**, **`axe`**, **`promotion`**, **`module`** :
    * Chaque niveau de ciblage (`tronc_commun` / `filiere` / `axe`) porte `quota_max_moderateurs` (int, défaut 2).
    * `axe` référence `filiere` et précise `niveau_debut_division` (3, 4 ou 5).
@@ -131,13 +134,16 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 
 | Domaine | Méthode & Chemin | Accès | Comportement attendu |
 | --- | --- | --- | --- |
-| **Auth** | `POST /auth/register` | Public | Détecte `ETUDIANT` / `ENSEIGNANT` via regex matricule, envoie e-mail de vérification |
-| **Auth** | `POST /auth/verify-email` | Public | Active le compte (`email_verifie = true`) |
-| **Auth** | `POST /auth/login` / `POST /auth/refresh` | Public | Retourne `access_token`, `refresh_token`, infos user + rôle + périmètre |
+| **Auth** | `POST /auth/register` | Public | Détecte `ETUDIANT` / `ENSEIGNANT` via regex matricule ; ENSEIGNANT exige un domaine e-mail institutionnel (`422 DOMAINE_NON_INSTITUTIONNEL`, revue C4) ; un compte JAMAIS vérifié ne squatte plus le matricule (réinscription = remplacement, revue M5a) |
+| **Auth** | `POST /auth/verify-email` | Public | Active le compte (`email_verifie = true`) ; un ENSEIGNANT passe en `EN_ATTENTE_VALIDATION` (revue C4) et reste 403 au login jusqu'à l'activation admin |
+| **Auth** | `POST /auth/renvoi-verif` | Public | Revue M5b : renvoi du lien de vérification d'un compte en attente (`{matricule}`) — réponse TOUJOURS générique (pas d'énumération) |
+| **Auth** | `POST /auth/mot-de-passe-oublie` | Public | Revue M5c : demande de réinitialisation (`{email}`) — jeton 30 min par e-mail, réponse générique ; compte SUSPENDU : aucun jeton |
+| **Auth** | `POST /auth/reinitialisation-mot-de-passe` | Public | Revue M5c : consomme le jeton (`{token, nouveau_mot_de_passe}`) — rehash Argon2 + invalidation de toutes les sessions (`refresh_jti_courant = null`) |
+| **Auth** | `POST /auth/login` / `POST /auth/refresh` | Public | Retourne `access_token`, `refresh_token`, infos user + rôle + périmètre. Revue M5d : 10 échecs de login en 15 min par matricule -> `429 TROP_DE_TENTATIVES` (compteur réarmé au succès). Revue M5e : ROTATION du refresh token par `jti` (colonne `refresh_jti_courant`, migration 0006) — un refresh déjà consommé -> `401 TOKEN_INVALIDE` |
 | **Auth** | `GET /auth/me` | Authentifié | Profil courant, rôle et périmètres actifs si `MODERATEUR` |
 | **Référentiels** | `GET /referentiels` | Authentifié | Arborescence départements → filières → axes → promotions → modules + types/extensions |
 | **Documents** | `GET /documents/explorer` | Authentifié | Compteurs et listes par département/filière/axe/niveau filtrés selon droits |
-| **Documents** | `GET /documents/search` | Authentifié | Paramètres `q`, `id_filiere`, `id_axe`, `niveau`, `id_type`, `annee`, `tri` (`PERTINENCE\|DATE`, défaut `PERTINENCE`), `include_archived`, `page`, `page_size` — `websearch_to_tsquery('french')` sur `search_vector`, extraits `ts_headline` en texte brut |
+| **Documents** | `GET /documents/search` | Authentifié | Paramètres `q`, `id_filiere`, `id_axe`, `niveau`, `id_type`, `annee`, `tri` (`PERTINENCE\|DATE`, défaut `PERTINENCE`), `include_archived`, `page`, `page_size`, + revue M8 : `auteur` (matricule/nom/prénom ILIKE), `date_debut`, `date_fin` (dates de dépôt). Requête PAR PRÉFIXE (`token:*`, tokens nettoyés sans accents) contre un `search_vector` normalisé NFKD incluant le CODE MODULE (ex. « GL-BDA ») — « reseaux » trouve « Réseaux », « resea » trouve le titre ; repli `websearch_to_tsquery` si aucun token exploitable, extraits `ts_headline` en texte brut |
 | **Documents** | `POST /documents` | Authentifié | Upload `multipart/form-data` (≤ 20 Mo, MIME, SHA-256). `VALIDE` direct si Enseignant/Modérateur/Admin, sinon `EN_ATTENTE` |
 | **Documents** | `POST /documents/create` | Authentifié | Création directe HTML/Markdown → PDF serveur |
 | **Documents** | `GET /documents/{id}` | Authentifié | Fiche complète + métadonnées + liste des versions + `lien_whatsapp` construit côté serveur (`https://wa.me/?text=<titre encodé>`, Jalon 4) |
@@ -156,7 +162,8 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 | **Admin** | `GET /admin/moderateurs` | Admin | Liste des modérateurs actifs, périmètres, mandats et taux d'occupation des quotas |
 | **Admin** | `POST /admin/moderateurs` | Admin | Nomme un utilisateur `MODERATEUR` (contrôle quota → `409` si plein) |
 | **Admin** | `PATCH /admin/moderateurs/{id}/perimetre` | Admin | Modifie dynamiquement le périmètre / `date_fin_mandat` (contrôle quota → `409`). Sémantique PATCH (revue 2026-12-23) : `date_fin_mandat` **omise = inchangée**, `null` explicite = effacement volontaire du mandat (`model_fields_set`) ; les coordonnées (`type_perimetre`, `id_cible`, `niveau`, `id_axe`) sont en **remplacement** (renvoyées par le client comme à la nomination) |
-| **Admin** | `DELETE /admin/moderateurs/{id}` | Admin | Révoque le rôle (remet l'utilisateur en `ETUDIANT` sans supprimer le compte) |
+| **Admin** | `DELETE /admin/moderateurs/{id}` | Admin | Révoque le rôle : ferme les mandats actifs et RESTAURE le rôle d'origine (`role_avant_nomination`, revue M4 arbitrée 2026-12-24 — un ENSEIGNANT révoqué redevient ENSEIGNANT ; fallback `ETUDIANT` pour les comptes legacy) |
+| **Admin** | `POST /admin/utilisateurs/{id}/activer-enseignant` | Admin | Revue C4 : VALIDE un compte ENSEIGNANT vérifié resté `EN_ATTENTE_VALIDATION` -> `ACTIF` (journal `ACTIVATION_ENSEIGNANT` + notification) ; `409 STATUT_INCOMPATIBLE` si la cible n'est pas un enseignant en validation |
 | **Admin** | `GET /admin/journal` | Admin | Lecture paginée de `JournalActivite` |
 | **Admin** | `GET /admin/requetes` / `POST /admin/requetes/{id}/traiter` | Admin | Traite les suggestions des modérateurs (ACCEPTEE : document → `ARCHIVE` ou compte → `SUSPENDU` ; REJETEE sans effet ; `409 DEJA_TRAITEE`) |
 | **Admin** | `GET /admin/users` | Admin | Annuaire paginé des comptes pour nomination et ciblage (v1.1 — option B validée par le propriétaire) : recherche `q` (matricule/nom/prénom/email), filtre `role`, jamais de `mot_de_passe_hash` ni de champ sensible ; unique route de listing de comptes du contrat (variantes `/admin/comptes`, écriture et exports interdites) |
@@ -171,7 +178,7 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 }
 ```
 
-**État réalisé après Jalon 4 :** 32 routes exposées exactement (5 auth + 8 documents/OCR + 7 modération/versions/notifications + 12 admin/alertes/annonces). `GET /documents/search` est déclaré avant `GET /documents/{id}` (piège FastAPI). Les tables `requete_moderateur`, `avertissement` et `annonce` (migration `0005_admin_alertes`) sont exposées par les routes ci-dessus ; la table `commentaire` reste volontairement sans route, ainsi que toute messagerie — reportées après validation du propriétaire. Les codes d'erreur runtime (`409 QUOTA_EXCEEDED`, `ROLE_INCOMPATIBLE`, `PAS_MODERATEUR`, `REQUETE_EXISTANTE`, `DEJA_ARCHIVEE`, `403 COMPTE_SUSPENDU`, `HORS_PERIMETRE`...) suivent le format uniforme ci-dessus et sont vérifiés par la suite pytest (47 tests, dont la sémantique PATCH de la revue 2026-12-23).
+**État réalisé après Jalon 4 + revue technique 2026-12-24 (lots 1-4, A-F) :** 37 routes exposées (8 auth + 8 documents/OCR + 7 modération/versions/notifications + 14 admin/alertes/annonces). `GET /documents/search` est déclaré avant `GET /documents/{id}` (piège FastAPI). Les tables `requete_moderateur`, `avertissement` et `annonce` (migration `0005_admin_alertes`) sont exposées par les routes ci-dessus ; la table `commentaire` reste volontairement sans route, ainsi que toute messagerie — reportées après validation du propriétaire. Les codes d'erreur runtime (`409 QUOTA_EXCEEDED`, `ROLE_INCOMPATIBLE`, `PAS_MODERATEUR`, `REQUETE_EXISTANTE`, `DEJA_ARCHIVEE`, `403 COMPTE_SUSPENDU`, `HORS_PERIMETRE`...) suivent le format uniforme ci-dessus et sont vérifiés par la suite pytest (112 tests après la revue 2026-12-24 : lots 1-4 — M7/B1/M6-config, C1-C3, C5/M1/M2, B3/B2 ; lots A-F — M3/M4, M5, C4, M8, M9, mineurs).
 
 ## 7. Conventions UI React (Responsive Mobile, Tablette & PC)
 

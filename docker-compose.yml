@@ -35,6 +35,8 @@ services:
       DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/${POSTGRES_DB:-ged_enspd}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      # M5c (revue 2026-12-24) : page front du mot de passe oublié (nginx :8080 en compose)
+      EMAIL_RESET_BASE_URL: http://localhost:8080/reinitialisation
       # M7 : sans cette variable, `docker compose exec backend pytest` cherche la base
       # sur localhost (defaut du conftest) et echoue — ici elle vise le service "db".
       TEST_DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/ged_enspd_test

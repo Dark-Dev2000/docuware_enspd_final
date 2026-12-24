@@ -54,6 +54,10 @@ export function libelleErreur(erreur) {
       if (code === 'MATRICULE_INVALIDE') {
         return `Matricule invalide — vérifiez le format. ${EXEMPLES}`;
       }
+      // C4 (revue 2026-12-24) : inscription enseignant exige un e-mail institutionnel
+      if (code === 'DOMAINE_NON_INSTITUTIONNEL') {
+        return "L'inscription enseignant exige une adresse e-mail institutionnelle (ex. prenom.nom@enspd-udo.cm).";
+      }
       // 422 de GET /documents/search (q manquant ou trop long) : details = [{champ: "q", ...}]
       if (
         Array.isArray(erreur?.details) &&
@@ -84,6 +88,10 @@ export function libelleErreur(erreur) {
       if (code === 'PAS_MODERATEUR') {
         return "Ce compte n'est pas modérateur : rien à révoquer.";
       }
+      if (code === 'STATUT_INCOMPATIBLE') {
+        // C4 (revue 2026-12-24) : la validation ne s'applique qu'à un enseignant en validation
+        return "Ce compte n'est pas un enseignant en attente de validation : rien à activer.";
+      }
       if (code === 'REQUETE_EXISTANTE') {
         return 'Une requête est déjà en attente pour cette cible.';
       }
@@ -110,6 +118,10 @@ export function libelleErreur(erreur) {
       }
       if (code === 'COMPTE_SUSPENDU') {
         return "Votre compte est suspendu. Contactez l'administration de la plateforme.";
+      }
+      if (code === 'COMPTE_EN_VALIDATION') {
+        // C4 (revue 2026-12-24) : enseignant vérifié mais pas encore validé par l'admin
+        return "Votre compte est vérifié mais en attente de validation par l'administration de la plateforme.";
       }
       if (code === 'ACCES_REFUSE' || !messageBack) {
         return 'Accès refusé.';

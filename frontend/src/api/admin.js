@@ -134,6 +134,15 @@ export function affecterUtilisateur(idUtilisateur, corps) {
     .then((reponse) => reponse.data); // 200 -> AffectationResponse ; 404 PROMOTION/DEPARTEMENT_INTROUVABLE
 }
 
+/** C4 (revue 2026-12-24) : valide un compte ENSEIGNANT vérifié resté
+ * EN_ATTENTE_VALIDATION — le compte passe ACTIF (journal ACTIVATION_ENSEIGNANT).
+ * 409 STATUT_INCOMPATIBLE si la cible n'est pas un enseignant en validation. */
+export function activerEnseignant(idUtilisateur) {
+  return client
+    .post(`/admin/utilisateurs/${idUtilisateur}/activer-enseignant`, {}, { timeout: 30000 })
+    .then((reponse) => reponse.data); // 200 -> AffectationResponse
+}
+
 /** Journal d'activité paginé (filtre action par préfixe, plage de dates optionnelle). */
 export function journalAdmin(params = {}) {
   return client

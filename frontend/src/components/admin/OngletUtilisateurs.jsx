@@ -6,7 +6,7 @@
  * GET /api/referentiels/inscription.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { affecterUtilisateur, listerUtilisateurs } from '../../api/admin.js';
+import { activerEnseignant, affecterUtilisateur, listerUtilisateurs } from '../../api/admin.js';
 import { referentielsInscription } from '../../api/auth.js';
 import Alerte from '../common/Alerte.jsx';
 import { libelleErreur } from '../../utils/erreurs.js';
@@ -28,6 +28,8 @@ export default function OngletUtilisateurs() {
   const [alerte, setAlerte] = useState(null); // {type, texte}
   // éditation en cours : {id, id_promotion, id_departement}
   const [edition, setEdition] = useState(null);
+  // C4 : activation en cours d'un compte enseignant (id)
+  const [activationEnCours, setActivationEnCours] = useState(null);
 
   const charger = useCallback(async () => {
     setEnCours(true);
@@ -88,6 +90,29 @@ export default function OngletUtilisateurs() {
       setAlerte({ type: 'erreur', texte: libelleErreur(erreur) });
     } finally {
       setEnCours(false);
+    }
+  }
+
+  /* C4 (revue 2026-12-24) : validation d'un compte ENSEIGNANT vérifié resté
+   * EN_ATTENTE_VALIDATION — le compte passe ACTIF et peut publier. */
+  async function validerEnseignant(utilisateur) {
+    const ok = window.confirm(
+      `Valider le compte enseignant ${utilisateur.matricule} (${utilisateur.nom} ${utilisateur.prenom}) ?\n\nLe compte passera au statut Actif : il pourra se connecter et publier directement.`
+    );
+    if (!ok) return;
+    setActivationEnCours(utilisateur.id);
+    setAlerte(null);
+    try {
+      const reponse = await activerEnseignant(utilisateur.id);
+      setAlerte({
+        type: 'succes',
+        texte: `Compte ${reponse.matricule} validé : statut Actif.`,
+      });
+      await charger();
+    } catch (erreur) {
+      setAlerte({ type: 'erreur', texte: libelleErreur(erreur) });
+    } finally {
+      setActivationEnCours(null);
     }
   }
 
@@ -219,15 +244,32 @@ export default function OngletUtilisateurs() {
                 <td className="px-4 py-3">{LIBELLES_ROLES[u.role] ?? u.role}</td>
                 <td className="px-4 py-3 text-slate-600">
                   {u.id_promotion ?? '—'} / {u.id_departement ?? '—'}
+                  {u.statut_compte === 'EN_ATTENTE_VALIDATION' ? (
+                    <span className="mt-1 block text-xs font-semibold text-amber-600">
+                      En attente de validation
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    className="rounded-lg border border-primaire/40 bg-primaire-pale px-2.5 py-1.5 font-semibold text-primaire transition hover:bg-primaire/10"
-                    onClick={() => demarrerEdition(u)}
-                  >
-                    Rattacher
-                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      className="rounded-lg border border-primaire/40 bg-primaire-pale px-2.5 py-1.5 font-semibold text-primaire transition hover:bg-primaire/10"
+                      onClick={() => demarrerEdition(u)}
+                    >
+                      Rattacher
+                    </button>
+                    {u.role === 'ENSEIGNANT' && u.statut_compte === 'EN_ATTENTE_VALIDATION' ? (
+                      <button
+                        type="button"
+                        className="rounded-lg border border-accent/40 bg-accent-pale px-2.5 py-1.5 font-semibold text-accent transition hover:bg-accent/10"
+                        disabled={activationEnCours === u.id}
+                        onClick={() => validerEnseignant(u)}
+                      >
+                        {activationEnCours === u.id ? 'Validation…' : 'Valider le compte'}
+                      </button>
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             ))}

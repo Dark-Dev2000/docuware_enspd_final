@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import charger_perimetres_actifs, get_current_user, get_db
+from app.core.config import get_settings
 from app.core import security
 from app.core.errors import ErreurAPI
 from app.core.security import (
@@ -124,6 +125,26 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
         )
 
     email = payload.email.lower()
+
+    # C4 (revue 2026-12-24, arbitre « les deux ») : le profil ENSEIGNANT exige une
+    # adresse e-mail INSTITUTIONNELLE — un matricule inventé + Gmail ne doit plus
+    # créer de compte enseignant publiant sans validation. Les ETUDIANTS ne sont
+    # pas filtrés (contrôlés par la vérification e-mail).
+    domaines = get_settings().liste_domaines_institutionnels
+    if role == RoleUtilisateur.ENSEIGNANT.value and domaines:
+        domaine_email = email.rsplit("@", 1)[-1]
+        if domaine_email not in domaines:
+            raise ErreurAPI(
+                status_code=422,
+                code="DOMAINE_NON_INSTITUTIONNEL",
+                message="L'inscription enseignant exige une adresse e-mail institutionnelle "
+                "(ex. prenom.nom@enspd-udo.cm).",
+                details={
+                    "champ": "email",
+                    "domaines_autorises": domaines,
+                    "domaine_recu": domaine_email,
+                },
+            )
 
     # M5a (revue 2026-12-24) : un compte EN_ATTENTE_EMAIL (jamais vérifié) qui occupe
     # le matricule est REMPLACÉ par la réinscription du vrai propriétaire — sinon un
@@ -242,9 +263,21 @@ async def verify_email(payload: VerifyEmailRequest, db: AsyncSession = Depends(g
 
     if not utilisateur.email_verifie:
         utilisateur.email_verifie = True
-        utilisateur.statut_compte = StatutCompte.ACTIF
+        # C4 (arbitre « les deux ») : un ENSEIGNANT reste EN_ATTENTE_VALIDATION après
+        # la vérification de son e-mail — l'ADMINISTRATEUR doit l'activer manuellement
+        # (POST /api/admin/utilisateurs/{id}/activer-enseignant). Les ETUDIANTS
+        # passent directement ACTIF.
+        if utilisateur.role == RoleUtilisateur.ENSEIGNANT:
+            utilisateur.statut_compte = StatutCompte.EN_ATTENTE_VALIDATION
+        else:
+            utilisateur.statut_compte = StatutCompte.ACTIF
         await db.commit()
 
+    if utilisateur.statut_compte == StatutCompte.EN_ATTENTE_VALIDATION:
+        return MessageResponse(
+            message="Adresse e-mail verifiee : votre compte enseignant est en attente "
+            "de validation par l'administration de la plateforme."
+        )
     return MessageResponse(message="Adresse e-mail verifiee : votre compte est desormais actif.")
 
 
@@ -354,13 +387,21 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> To
             message="Matricule ou mot de passe incorrect.",
         )
 
-    # Compte EN_ATTENTE_EMAIL (e-mail non verifie) ou SUSPENDU -> 403, JAMAIS 200 ni 401
+    # Compte EN_ATTENTE_EMAIL (e-mail non verifie), EN_ATTENTE_VALIDATION (enseignant
+    # vérifié en attente d'activation admin, C4) ou SUSPENDU -> 403, JAMAIS 200 ni 401
     if utilisateur.statut_compte == StatutCompte.EN_ATTENTE_EMAIL:
         raise ErreurAPI(
             status_code=403,
             code="EMAIL_NON_VERIFIE",
             message="Votre compte est en attente de la verification de votre e-mail institutionnel. "
             "Ouvrez le lien recu par e-mail avant de vous connecter.",
+        )
+    if utilisateur.statut_compte == StatutCompte.EN_ATTENTE_VALIDATION:
+        raise ErreurAPI(
+            status_code=403,
+            code="COMPTE_EN_VALIDATION",
+            message="Votre compte est vérifié mais en attente de validation par l'administration "
+            "de la plateforme.",
         )
     if utilisateur.statut_compte == StatutCompte.SUSPENDU:
         raise ErreurAPI(
@@ -419,6 +460,12 @@ async def refresh(payload: RefreshRequest, db: AsyncSession = Depends(get_db)) -
             status_code=403,
             code="COMPTE_SUSPENDU",
             message="Votre compte est suspendu. Contactez l'administration de la plateforme.",
+        )
+    if utilisateur.statut_compte == StatutCompte.EN_ATTENTE_VALIDATION:
+        raise ErreurAPI(
+            status_code=403,
+            code="COMPTE_EN_VALIDATION",
+            message="Votre compte est vérifié mais en attente de validation par l'administration.",
         )
 
     # M5e (revue 2026-12-24) : rotation — un refresh déjà consommé (jti != courant)

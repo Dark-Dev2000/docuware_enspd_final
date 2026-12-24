@@ -98,3 +98,44 @@ describe('anti-bruteforce M5d : libellé 429', () => {
     );
   });
 });
+
+/* ------------------------------------------------------------------ C4 */
+import { activerEnseignant } from '../api/admin.js';
+
+describe("validation d'un compte enseignant (C4)", () => {
+  beforeEach(() => {
+    client.post.mockClear();
+    client.post.mockImplementation(() => Promise.resolve({ data: {} }));
+  });
+
+  it('POST /admin/utilisateurs/{id}/activer-enseignant conforme (corps vide)', async () => {
+    client.post.mockResolvedValueOnce({
+      data: { id: 7, matricule: 'G133700', role: 'ENSEIGNANT', id_promotion: null, id_departement: null },
+    });
+    const retour = await activerEnseignant(7);
+    expect(client.post).toHaveBeenCalledWith(
+      '/admin/utilisateurs/7/activer-enseignant',
+      {},
+      { timeout: 30000 }
+    );
+    expect(retour.role).toBe('ENSEIGNANT');
+  });
+
+  it('409 STATUT_INCOMPATIBLE -> libellé dédié (cible non enseignante en validation)', () => {
+    expect(
+      libelleErreur({ status: 409, code: 'STATUT_INCOMPATIBLE', message: '', details: {} })
+    ).toContain("n'est pas un enseignant en attente de validation");
+  });
+
+  it('403 COMPTE_EN_VALIDATION -> libellé dédié (login enseignant non validé)', () => {
+    expect(
+      libelleErreur({ status: 403, code: 'COMPTE_EN_VALIDATION', message: '', details: {} })
+    ).toContain("en attente de validation par l'administration");
+  });
+
+  it('422 DOMAINE_NON_INSTITUTIONNEL -> libellé dédié (inscription Gmail refusée)', () => {
+    expect(
+      libelleErreur({ status: 422, code: 'DOMAINE_NON_INSTITUTIONNEL', message: '', details: {} })
+    ).toContain("adresse e-mail institutionnelle");
+  });
+});

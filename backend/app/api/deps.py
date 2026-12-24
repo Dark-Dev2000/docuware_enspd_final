@@ -54,6 +54,15 @@ async def get_current_user(
             code="COMPTE_SUSPENDU",
             message="Votre compte est suspendu. Contactez l'administration de la plateforme.",
         )
+    # C4 (revue 2026-12-24) : un compte ENSEIGNANT vérifié mais pas encore validé par
+    # l'administration ne consomme pas l'API (le login l'interdit déjà — garde en
+    # profondeur si un jeton avait été émis avant l'introduction du statut).
+    if utilisateur.statut_compte == StatutCompte.EN_ATTENTE_VALIDATION:
+        raise ErreurAPI(
+            status_code=403,
+            code="COMPTE_EN_VALIDATION",
+            message="Votre compte est vérifié mais en attente de validation par l'administration.",
+        )
     return utilisateur
 
 

@@ -20,6 +20,9 @@ class StatutCompte(str, enum.Enum):
     ACTIF = "ACTIF"
     SUSPENDU = "SUSPENDU"
     EN_ATTENTE_EMAIL = "EN_ATTENTE_EMAIL"
+    # C4 (revue 2026-12-24, arbitre « les deux ») : e-mail vérifié mais en attente de
+    # validation MANUELLE par l'administration (profils ENSEIGNANT uniquement).
+    EN_ATTENTE_VALIDATION = "EN_ATTENTE_VALIDATION"
 
 
 class Utilisateur(Base):

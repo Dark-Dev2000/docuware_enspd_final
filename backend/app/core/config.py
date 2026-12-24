@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     # M5c (revue 2026-12-24) : page front du mot de passe oublié (jeton en query ?token=)
     email_reset_base_url: str = "http://localhost:5173/reinitialisation"
 
+    # ---- C4 (revue 2026-12-24, arbitre « les deux ») ----
+    # Domaines e-mail INSTITUTIONNELS autorisés pour l'inscription du profil ENSEIGNANT
+    # (séparés par virgules ; vide = contrôle désactivé). Les ETUDIANTS ne sont pas
+    # filtrés (adresses perso tolérées au Jalon 1, contrôlées par la vérification e-mail).
+    domaines_institutionnels: str = "enspd-udo.cm,udo.cm"
+
     # ---- Comportement dev ----
     # true  : le backend N'appelle PAS le SMTP et logue le lien de verification complet dans stdout
     # false : envoi reel via SMTP_*
@@ -58,6 +64,11 @@ class Settings(BaseSettings):
     @property
     def origines_cors(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def liste_domaines_institutionnels(self) -> list[str]:
+        """C4 : domaines e-mail institutionnels autorisés pour l'inscription ENSEIGNANT."""
+        return [d.strip().lower() for d in self.domaines_institutionnels.split(",") if d.strip()]
 
 
 @lru_cache

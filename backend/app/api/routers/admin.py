@@ -382,6 +382,73 @@ async def lister_utilisateurs(
 
 
 # ------------------------------------------------------------------ B3. PATCH /admin/utilisateurs/{id}/affectation
+# ------------------------------------------------------------------ C4. POST /admin/utilisateurs/{id}/activer-enseignant
+@router.post(
+    "/utilisateurs/{id_utilisateur}/activer-enseignant",
+    response_model=AffectationResponse,
+    status_code=200,
+    summary="C4 (revue 2026-12-24, arbitre « les deux ») : VALIDE un compte ENSEIGNANT "
+    "vérifié resté EN_ATTENTE_VALIDATION (le compte passe ACTIF ; journal + notification)",
+)
+async def activer_enseignant(
+    id_utilisateur: int,
+    _admin: Utilisateur = Depends(require_role(RoleUtilisateur.ADMINISTRATEUR)),
+    db: AsyncSession = Depends(get_db),
+) -> AffectationResponse:
+    cible = await db.get(Utilisateur, id_utilisateur)
+    if cible is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Cet utilisateur n'existe pas.",
+            details={"id_utilisateur": id_utilisateur},
+        )
+    # seule cible valide : un ENSEIGNANT vérifié en attente de validation
+    if cible.role != RoleUtilisateur.ENSEIGNANT or (
+        cible.statut_compte != StatutCompte.EN_ATTENTE_VALIDATION
+    ):
+        raise ErreurAPI(
+            status_code=409,
+            code="STATUT_INCOMPATIBLE",
+            message="Ce compte n'est pas un enseignant en attente de validation : rien à activer.",
+            details={
+                "id_utilisateur": id_utilisateur,
+                "role": cible.role.value,
+                "statut_compte": cible.statut_compte.value,
+            },
+        )
+
+    cible.statut_compte = StatutCompte.ACTIF
+    db.add(
+        JournalActivite(
+            id_utilisateur=_admin.id,
+            action="ACTIVATION_ENSEIGNANT",
+            details={"id_utilisateur_cible": cible.id, "id_admin": _admin.id},
+        )
+    )
+    db.add(
+        _notification(
+            cible.id,
+            type="ACTIVATION_ENSEIGNANT",
+            titre="Votre compte enseignant est validé",
+            contenu=(
+                "Votre compte ENSEIGNANT a été vérifié puis validé par l'administration : "
+                "vous pouvez vous connecter et publier directement vos documents."
+            ),
+        )
+    )
+    await db.commit()
+    await db.refresh(cible)
+    return AffectationResponse(
+        id=cible.id,
+        matricule=cible.matricule,
+        role=cible.role.value,
+        id_promotion=cible.id_promotion,
+        id_departement=cible.id_departement,
+    )
+
+
+# ------------------------------------------------------------------ B3. PATCH /admin/utilisateurs/{id}/affectation
 @router.patch(
     "/utilisateurs/{id_utilisateur}/affectation",
     response_model=AffectationResponse,

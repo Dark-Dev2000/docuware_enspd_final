@@ -150,6 +150,24 @@ def creer_compte(client, caplog):
         reponse = await client.post("/api/auth/verify-email", json={"token": jetons[-1]})
         assert reponse.status_code == 200, reponse.text
 
+        # C4 (revue 2026-12-24) : un compte ENSEIGNANT vérifié reste EN_ATTENTE_VALIDATION
+        # jusqu'à l'activation admin (POST /admin/utilisateurs/{id}/activer-enseignant).
+        # La fabrique SIMULE cette validation en base (les tests d'activation dédiée
+        # sont dans test_c4_inscription_enseignant.py).
+        if jetons and re.match(r"^[A-Z][0-9]{6}$", matricule) or re.match(r"^1[0-9]{6}$", matricule):
+            from sqlalchemy import update as _update
+
+            from app.core.db import SessionLocale
+            from app.models.utilisateur import StatutCompte as _Statut, Utilisateur as _Utilisateur
+
+            async with SessionLocale() as session:
+                await session.execute(
+                    _update(_Utilisateur)
+                    .where(_Utilisateur.matricule == matricule)
+                    .values(statut_compte=_Statut.ACTIF)
+                )
+                await session.commit()
+
         reponse = await client.post(
             "/api/auth/login", json={"matricule": matricule, "mot_de_passe": MOT_DE_PASSE_TESTS}
         )

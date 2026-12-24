@@ -44,6 +44,14 @@ class Utilisateur(Base):
     )
     id_promotion: Mapped[int | None] = mapped_column(ForeignKey("promotion.id"), nullable=True)
     id_departement: Mapped[int | None] = mapped_column(ForeignKey("departement.id"), nullable=True)
+    # M4 (revue 2026-12-24, arbitre) : rôle d'origine conservé à la nomination d'un
+    # modérateur — la révocation (route E) RESTAURE ce rôle (ENSEIGNANT -> ENSEIGNANT,
+    # ETUDIANT -> ETUDIANT) au lieu de remettre systématiquement ETUDIANT.
+    # NULL pour les comptes créés avant la migration 0006 (fallback : ETUDIANT).
+    role_avant_nomination: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # M5e (revue 2026-12-24) : jti du refresh token COURANT — rotation à chaque
+    # /auth/refresh ; réutilisation d'un refresh déjà consommé = 401 TOKEN_INVALIDE.
+    refresh_jti_courant: Mapped[str | None] = mapped_column(String(32), nullable=True)
     date_creation: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

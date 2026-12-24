@@ -51,7 +51,7 @@ import {
   LIBELLES_TYPES_PERIMETRE,
   libelleErreurRequete,
   mandatClos,
-  TEXTE_CONFIRMATION_REVOCATION,
+  texteConfirmationRevocation,
   texteErreurQuota,
   validerNomination,
   validerPatchPerimetre,
@@ -254,9 +254,9 @@ function OngletModerateurs({ onAnnuaireRafraichi }) {
 
   async function revoquer(moderateur) {
     setErreur(null);
-    // confirmation native exacte du contrat écran
+    // confirmation native (M4, revue 2026-12-24 : le rôle d'origine sera restauré)
     const ok = window.confirm(
-      `Révoquer le rôle modérateur de ${moderateur.prenom} ${moderateur.nom} (${moderateur.matricule}) ?\n\n${TEXTE_CONFIRMATION_REVOCATION}`
+      `Révoquer le rôle modérateur de ${moderateur.prenom} ${moderateur.nom} (${moderateur.matricule}) ?\n\n${texteConfirmationRevocation(moderateur.role_avant_nomination)}`
     );
     if (!ok) return;
     setRevocationEnCours(moderateur.id_utilisateur);

@@ -27,9 +27,16 @@ export const LIBELLES_STATUTS_REQUETE = {
 
 export const DECISIONS_REQUETE = ['ACCEPTEE', 'REJETEE'];
 
-/** Message exact de la confirmation native de révocation (contrat écran). */
-export const TEXTE_CONFIRMATION_REVOCATION =
-  'Le compte repassera au rôle Étudiant ; ses mandats seront clos.';
+/**
+ * M4 (revue 2026-12-24) : message exact de la confirmation native de révocation.
+ * La révocation RESTAURE le rôle d'origine du compte (Enseignant / Étudiant — le
+ * back mémorise role_avant_nomination à la nomination) au lieu de remettre
+ * systématiquement Étudiant ; ses mandats seront clos dans tous les cas.
+ */
+export function texteConfirmationRevocation(roleAvantNomination) {
+  const libelle = roleAvantNomination === 'ENSEIGNANT' ? 'Enseignant' : 'Étudiant';
+  return `Le compte retrouvera son rôle d'origine (${libelle}) ; ses mandats seront clos.`;
+}
 
 /** Message de la garde de route /admin (ADMINISTRATEUR uniquement). */
 export const MESSAGE_GARDE_ADMIN = 'Accès réservé aux administrateurs.';

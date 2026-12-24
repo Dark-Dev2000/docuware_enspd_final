@@ -116,6 +116,25 @@ async def _compte_actifs_groupe(
     ) or 0
 
 
+async def _verrouiller_cible_quota(
+    db: AsyncSession, type_perimetre: TypePerimetre, id_cible: int
+) -> None:
+    """M3 (revue 2026-12-24) : SELECT ... FOR UPDATE sur la LIGNE de l'entité cible
+    (departement / filiere / axe) AVANT le comptage du quota. Les nominations (route C)
+    et PATCH de périmètre (route D) concurrentes sont ainsi sérialisées : le comptage
+    d'une transaction ne peut plus être calculé avant le commit des écritures d'une
+    autre (sinon 10 nominations simultanées acceptaient 6 modérateurs pour un quota
+    de 2 — reproduit par tests/test_m3_m4_quota_role.py). Le verrou est posé dans la
+    même transaction que le comptage + les écritures, libéré au commit/rollback."""
+    if type_perimetre == TypePerimetre.DEPARTEMENT:
+        requete = sa.select(Departement.id).where(Departement.id == id_cible)
+    elif type_perimetre in (TypePerimetre.FILIERE, TypePerimetre.TRONC_COMMUN):
+        requete = sa.select(Filiere.id).where(Filiere.id == id_cible)
+    else:
+        requete = sa.select(Axe.id).where(Axe.id == id_cible)
+    await db.execute(requete.with_for_update())
+
+
 async def _entite_cible(
     db: AsyncSession, type_perimetre: TypePerimetre, id_cible: int
 ) -> tuple[str, int, str] | None:
@@ -268,6 +287,7 @@ async def lister_moderateurs(
                 prenom=moderateur.prenom,
                 email=moderateur.email,
                 role=moderateur.role,
+                role_avant_nomination=moderateur.role_avant_nomination,
                 statut_compte=moderateur.statut_compte,
                 date_creation_compte=moderateur.date_creation,
                 perimetres=perimetres_item,
@@ -463,6 +483,8 @@ async def nommer_moderateur(
     libelle, quota_max, _source = await _exiger_entite_cible(
         db, type_perimetre, payload.id_cible
     )
+    # M3 : verrou d'intégrité AVANT le comptage (cf. _verrouiller_cible_quota)
+    await _verrouiller_cible_quota(db, type_perimetre, payload.id_cible)
     # TRONC_COMMUN exige niveau (même règle que le script du Jalon 3)
     if type_perimetre == TypePerimetre.TRONC_COMMUN and payload.niveau is None:
         raise ErreurAPI(
@@ -498,6 +520,8 @@ async def nommer_moderateur(
     )
     db.add(perimetre)
     if utilisateur.role in ROLES_NOMINABLES:
+        # M4 (arbitrage 2026-12-24) : conserver le rôle d'origine pour la révocation
+        utilisateur.role_avant_nomination = utilisateur.role.value
         utilisateur.role = RoleUtilisateur.MODERATEUR
 
     # Journalisation OBLIGATOIRE (contrat 5.8) + notification à l'intéressé
@@ -588,7 +612,9 @@ async def modifier_perimetre(
     )
 
     # contrôle QUOTA du NOUVEAU périmètre, compté HORS le périmètre modifié (si actif)
+    # M3 : verrou d'intégrité sur l'entité cible AVANT le comptage
     if payload.actif:
+        await _verrouiller_cible_quota(db, type_perimetre, payload.id_cible)
         actifs_hors = await _compte_actifs_groupe(
             db, type_perimetre, payload.id_cible, payload.niveau,
             hors_id_perimetre=perimetre.id,
@@ -673,7 +699,7 @@ async def modifier_perimetre(
 @router.delete(
     "/moderateurs/{id}",
     response_model=RevocationResponse,
-    summary="Révoque un modérateur : remet en ETUDIANT sans supprimer le compte (règle littérale du contrat)",
+    summary="Révoque un modérateur : ferme ses mandats et restaure son rôle d'origine (M4, arbitrage 2026-12-24)",
 )
 async def revoquer_moderateur(
     id: int,
@@ -708,7 +734,17 @@ async def revoquer_moderateur(
         perimetre.actif = False
         perimetre.date_fin_mandat = date.today()
 
-    utilisateur.role = RoleUtilisateur.ETUDIANT  # quel que soit son rôle d'origine (contrat)
+    # M4 (revue 2026-12-24, ARBITRÉ par le propriétaire) : la règle littérale
+    # « remet en ETUDIANT » (route E du contrat) est remplacée par la restauration du
+    # rôle d'ORIGINE mémorisé à la nomination — un ENSEIGNANT révoqué redevient
+    # ENSEIGNANT (il retrouve sa publication directe VALIDE), un ETUDIANT reste
+    # ETUDIANT. Fallback ETUDIANT pour les comptes sans rôle mémorisé (créés avant
+    # la migration 0006).
+    role_restaure = RoleUtilisateur.ETUDIANT
+    if utilisateur.role_avant_nomination in (r.value for r in RoleUtilisateur):
+        role_restaure = RoleUtilisateur(utilisateur.role_avant_nomination)
+    utilisateur.role = role_restaure
+    utilisateur.role_avant_nomination = None
 
     db.add(
         JournalActivite(
@@ -717,6 +753,7 @@ async def revoquer_moderateur(
             details={
                 "id_utilisateur": id,
                 "perimetres_desactives": len(actifs),
+                "role_restaure": role_restaure.value,
                 "id_admin": _admin.id,
             },
         )

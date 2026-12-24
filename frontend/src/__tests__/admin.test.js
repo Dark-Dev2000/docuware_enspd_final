@@ -51,7 +51,7 @@ import {
   libelleErreurRequete,
   mandatClos,
   MESSAGE_GARDE_ADMIN,
-  TEXTE_CONFIRMATION_REVOCATION,
+  texteConfirmationRevocation,
   texteErreurQuota,
   validerNomination,
   validerTraitementRequete,
@@ -156,9 +156,16 @@ describe('nomination (a) — 409 QUOTA_EXCEEDED : message du back + taux d\u2019
 });
 
 describe('révocation (b) — confirmation requise + appel conforme', () => {
-  it('le texte de confirmation natif est EXACTEMENT celui du contrat écran', () => {
-    expect(TEXTE_CONFIRMATION_REVOCATION).toBe(
-      'Le compte repassera au rôle Étudiant ; ses mandats seront clos.'
+  it('M4 : le texte de confirmation annonce la RESTAURATION du rôle d\'origine', () => {
+    expect(texteConfirmationRevocation('ENSEIGNANT')).toBe(
+      "Le compte retrouvera son rôle d'origine (Enseignant) ; ses mandats seront clos."
+    );
+    expect(texteConfirmationRevocation('ETUDIANT')).toBe(
+      "Le compte retrouvera son rôle d'origine (Étudiant) ; ses mandats seront clos."
+    );
+    // legacy (rôle d'origine inconnu) : libellé par défaut Étudiant
+    expect(texteConfirmationRevocation(undefined)).toBe(
+      "Le compte retrouvera son rôle d'origine (Étudiant) ; ses mandats seront clos."
     );
   });
 

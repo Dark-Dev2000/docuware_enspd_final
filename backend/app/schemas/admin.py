@@ -126,6 +126,9 @@ class ModerateurItem(BaseModel):
     prenom: str
     email: str
     role: RoleUtilisateur
+    # M4 (revue 2026-12-24) : rôle qui sera RESTAURÉ à la révocation (ENSEIGNANT /
+    # ETUDIANT) ; null si inconnu (compte legacy) -> la révocation remet ETUDIANT.
+    role_avant_nomination: str | None = None
     statut_compte: StatutCompte
     date_creation_compte: datetime
     perimetres: list[PerimetreItem]

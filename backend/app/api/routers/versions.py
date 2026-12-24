@@ -19,7 +19,11 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import charger_perimetres_en_mandat, get_current_user, get_db, require_role
-from app.api.routers.documents import _charger_pour_acces, _verifier_acces
+from app.api.routers.documents import (
+    ROLES_PUBLICATION_DIRECTE,
+    _charger_pour_acces,
+    _verifier_acces,
+)
 from app.api.routers.moderation import couvre_document
 from app.core.errors import ErreurAPI
 from app.models.audit import JournalActivite
@@ -53,6 +57,21 @@ async def telecharger_version(
         )
     document = await _charger_pour_acces(db, version.id_document)
     await _verifier_acces(db, document, utilisateur_courant)
+
+    # C1 (revue 2026-12-24) : une version NON VALIDE (rejetee, en attente, en OCR) d'un
+    # document par ailleurs VALIDE n'est servie qu'a son AUTEUR et au STAFF — un autre
+    # etudiant recoit 404 (pas de fuite d'existence du contenu relus/rejete).
+    if (
+        version.statut != StatutDocument.VALIDE
+        and utilisateur_courant.role not in ROLES_PUBLICATION_DIRECTE
+        and document.id_auteur != utilisateur_courant.id
+    ):
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Cette version de document n'est pas disponible.",
+            details={"id_version": version.id},
+        )
 
     chemin = storage.chemin_absolu(version.chemin_fichier)
     if not chemin.is_file():
@@ -137,6 +156,26 @@ async def decider_version(
             details={
                 "id_version": version.id,
                 "statut_actuel": statut_verrou.value if statut_verrou is not None else None,
+            },
+        )
+
+    # C2 (revue 2026-12-24) : VERROU SUR LE DOCUMENT + version courante uniquement.
+    # Approuver v1 alors que v2 (non relue) est courante faisait passer le document
+    # VALIDE avec une version courante jamais examinee, telechargeable par tous.
+    # Le FOR UPDATE du document serise aussi un depot de version concurrent.
+    id_courante = await db.scalar(
+        sa.select(Document.id_version_courante)
+        .where(Document.id == document.id)
+        .with_for_update()
+    )
+    if version.id != id_courante:
+        raise ErreurAPI(
+            status_code=409,
+            code="VERSION_NON_COURANTE",
+            message="Seule la version courante du document peut être traitée par la modération.",
+            details={
+                "id_version": version.id,
+                "id_version_courante": id_courante,
             },
         )
 

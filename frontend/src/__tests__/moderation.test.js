@@ -69,6 +69,12 @@ describe('libellés des erreurs Jalon 3 (format uniforme {status, code, message,
     ).toBe('Ce dépôt a déjà été traité par un autre modérateur.');
   });
 
+  it('409 VERSION_NON_COURANTE : version courante seulement (revue C2)', () => {
+    expect(
+      libelleErreur({ status: 409, code: 'VERSION_NON_COURANTE', message: '…', details: {} })
+    ).toBe('Une nouvelle version a été déposée entre-temps : seule la version courante peut être traitée.');
+  });
+
   it('409 DOUBLON_VERSION : fichier déjà version existante du document', () => {
     expect(
       libelleErreur({ status: 409, code: 'DOUBLON_VERSION', message: '…', details: {} })

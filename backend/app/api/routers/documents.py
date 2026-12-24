@@ -82,8 +82,9 @@ ROLES_PUBLICATION_DIRECTE = {
     RoleUtilisateur.MODERATEUR,
     RoleUtilisateur.ADMINISTRATEUR,
 }
-# statuts jamais visibles d'un etudiant quand le document appartient a un autre utilisateur
-STATUTS_TRAITEMENT = (StatutDocument.TRAITEMENT_OCR, StatutDocument.EN_ATTENTE)
+# statuts jamais visibles d'un etudiant quand le document appartient a un autre utilisateur :
+# C1 (revue 2026-12-24) : seuls les documents VALIDE sont servis aux non-auteurs hors staff —
+# REJETE, EN_ATTENTE et TRAITEMENT_OCR sont tous confinés.
 
 
 # ------------------------------------------------------------------ outils internes
@@ -256,8 +257,11 @@ def _visible(
         return True
     if document.id_auteur == utilisateur.id:
         return True  # ses propres documents, quelle que soient visibilite et statut
-    if document.statut in STATUTS_TRAITEMENT:
-        return False  # documents EN COURS d'un autre utilisateur : jamais visibles
+    if document.statut != StatutDocument.VALIDE:
+        # C1 (revue 2026-12-24) : un autre etudiant ne voit que du VALIDE — REJETE
+        # (restait consultable/telechargeable), EN_ATTENTE, TRAITEMENT_OCR, ARCHIVE
+        # (deja 404 par la regle Jalon 4) : jamais servis.
+        return False
     if document.visibilite == VisibiliteDocument.PUBLIC:
         return True
     if document.visibilite == VisibiliteDocument.PROMOTION:
@@ -392,7 +396,9 @@ def _condition_visibilite_sql(
     (staff), sinon la condition OR de visibilite appliquee en SQL (explorateur, recherche)."""
     if utilisateur.role in ROLES_PUBLICATION_DIRECTE:
         return None
-    statut_publiable = Document.statut.not_in(STATUTS_TRAITEMENT)
+    # C1 (revue 2026-12-24) : miroir SQL de _visible — seuls les VALIDE sont
+    # publiables aux etudiants non-auteurs (REJETE fuyait dans recherche/explorateur).
+    statut_publiable = Document.statut == StatutDocument.VALIDE
     branches = [
         Document.id_auteur == utilisateur.id,
         sa.and_(Document.visibilite == VisibiliteDocument.PUBLIC, statut_publiable),
@@ -1073,6 +1079,15 @@ async def ajouter_version(
             code="ACCES_REFUSE",
             message="Seul l'auteur du document (ou un administrateur) peut ajouter une version.",
         )
+    # C3 (revue 2026-12-24) : l'archivage LOGIQUE est collant — l'ajout d'une version
+    # ecrasait document.statut et desarchivait le document meme pour le staff.
+    if document.statut == StatutDocument.ARCHIVE:
+        raise ErreurAPI(
+            status_code=409,
+            code="DEJA_ARCHIVEE",
+            message="Ce document est archivé : aucune nouvelle version ne peut être ajoutée.",
+            details={"id_document": document.id},
+        )
 
     # Les metadonnees (titre, type, module, promotion, visibilite...) ne changent PAS :
     # le couple type <-> extension du TYPE DU DOCUMENT est re-verifie, comme au depot.
@@ -1203,6 +1218,15 @@ async def restaurer_version(
             status_code=403,
             code="ACCES_REFUSE",
             message="Seul l'auteur du document (ou un administrateur) peut restaurer une version.",
+        )
+    # C3 (revue 2026-12-24) : le rollback restaure document.statut = statut de la
+    # version — il desarchivait un document ARCHIVE. L'archivage logique reste collant.
+    if document.statut == StatutDocument.ARCHIVE:
+        raise ErreurAPI(
+            status_code=409,
+            code="DEJA_ARCHIVEE",
+            message="Ce document est archivé : il ne peut pas être restauré.",
+            details={"id_document": document.id},
         )
 
     document.id_version_courante = version.id

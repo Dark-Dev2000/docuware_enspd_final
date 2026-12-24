@@ -87,6 +87,9 @@ export function libelleErreur(erreur) {
       if (code === 'DEJA_TRAITEE') {
         return 'Ce dépôt a déjà été traité par un autre modérateur.';
       }
+      if (code === 'VERSION_NON_COURANTE') {
+        return 'Une nouvelle version a été déposée entre-temps : seule la version courante peut être traitée.';
+      }
       if (code === 'DOUBLON_VERSION') {
         return 'Ce fichier est déjà la version actuelle de ce document.';
       }

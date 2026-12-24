@@ -732,7 +732,7 @@ export default function ApercuVersions() {
                     >
                       Télécharger
                     </button>
-                    {peutGerer && version.id !== doc.id_version_courante ? (
+                    {peutGerer && doc.statut !== 'ARCHIVE' && version.id !== doc.id_version_courante ? (
                       <button
                         type="button"
                         onClick={() => restaurerVersion(version)}
@@ -748,8 +748,9 @@ export default function ApercuVersions() {
             </div>
           </div>
 
-          {/* Ajouter une version (auteur du document ou administrateur) */}
-          {peutGerer ? (
+          {/* Ajouter une version (auteur du document ou administrateur) — jamais sur un
+              document ARCHIVE : l'archivage logique est collant (revue 2026-12-24, C3) */}
+          {peutGerer && doc.statut !== 'ARCHIVE' ? (
             <form
               className="carte space-y-3 p-4"
               onSubmit={soumettreVersion}

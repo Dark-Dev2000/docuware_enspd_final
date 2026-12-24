@@ -35,6 +35,12 @@ services:
       DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/${POSTGRES_DB:-ged_enspd}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      # M7 : sans cette variable, `docker compose exec backend pytest` cherche la base
+      # sur localhost (defaut du conftest) et echoue — ici elle vise le service "db".
+      TEST_DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/ged_enspd_test
+    # B1 : le CMD Dockerfile ne migre pas — `docker compose up` sur un volume neuf
+    # livrait une base vide (inscription HTTP 500). On migre AVANT uvicorn.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
     volumes:
@@ -71,6 +77,11 @@ services:
       - backend_storage:/app/backend/storage
     depends_on:
       db:
+        condition: service_healthy
+      # B1 : le backend healthy garantit les migrations terminees (son command lance
+      # `alembic upgrade head` avant uvicorn) — evite une course de deux alembic
+      # concurrents sur alembic_version au demarrage d'un volume neuf.
+      backend:
         condition: service_healthy
     # Le worker boucle sur la base : un healthcheck asyncpg verifie sa dependance vitale
     # (base joignable). Si la base tombe, le worker passe "unhealthy" et `docker compose ps`

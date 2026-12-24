@@ -12,7 +12,7 @@ from app.core import security
 from app.core.db import get_session
 from app.core.errors import ErreurAPI
 from app.models.moderation import PerimetreModerateur
-from app.models.utilisateur import RoleUtilisateur, Utilisateur
+from app.models.utilisateur import RoleUtilisateur, StatutCompte, Utilisateur
 
 _http_bearer = HTTPBearer(auto_error=False, description="Jeton d'acces JWT (en-tete Authorization: Bearer).")
 
@@ -45,6 +45,14 @@ async def get_current_user(
     if utilisateur is None:
         raise ErreurAPI(
             status_code=401, code="TOKEN_INVALIDE", message="Jeton d'acces invalide (compte inconnu)."
+        )
+    # M1 (revue 2026-12-24) : meme garde que login/refresh — un compte SUSPENDU ne
+    # continue pas d'appeler l'API avec son jeton d'acces encore valide (30 min).
+    if utilisateur.statut_compte == StatutCompte.SUSPENDU:
+        raise ErreurAPI(
+            status_code=403,
+            code="COMPTE_SUSPENDU",
+            message="Votre compte est suspendu. Contactez l'administration de la plateforme.",
         )
     return utilisateur
 

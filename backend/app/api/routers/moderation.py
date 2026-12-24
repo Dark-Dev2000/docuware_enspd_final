@@ -372,7 +372,35 @@ async def suggerer_requete(
 
 
 # ------------------------------------------------------------------ J. POST /moderation/avertissements (Jalon 4)
-ROLES_CIBLABLES_PAR_MODERATEUR = (RoleUtilisateur.ETUDIANT, RoleUtilisateur.ENSEIGNANT)
+# C5 (revue 2026-12-24, cahier des charges) : un MODERATEUR ne cible QUE des comptes
+# ETUDIANT — l'avertissement/suspension d'un ENSEIGNANT ou d'un autre membre du staff
+# relève de l'ADMINISTRATEUR.
+ROLES_CIBLABLES_PAR_MODERATEUR = (RoleUtilisateur.ETUDIANT,)
+
+
+async def _cible_dans_perimetres(
+    db: AsyncSession, perimetres: list[PerimetreModerateur], cible: Utilisateur
+) -> bool:
+    """C5 (revue 2026-12-24) : l'étudiant ciblé sans contexte documentaire doit être
+    dérivable d'un périmètre EN MANDAT — Département du compte :
+      DEPARTEMENT -> égalité directe ; FILIERE / AXE -> département porteur de la filière ;
+      TRONC_COMMUN -> non dérivable (exige un id_document du périmètre)."""
+    for perimetre in perimetres:
+        if perimetre.type_perimetre == TypePerimetre.DEPARTEMENT:
+            if cible.id_departement == perimetre.id_cible:
+                return True
+        elif perimetre.type_perimetre == TypePerimetre.FILIERE:
+            filiere = await db.get(Filiere, perimetre.id_cible)
+            if filiere is not None and cible.id_departement == filiere.id_departement:
+                return True
+        elif perimetre.type_perimetre == TypePerimetre.AXE:
+            axe = await db.get(Axe, perimetre.id_cible)
+            if axe is not None:
+                filiere = await db.get(Filiere, axe.id_filiere)
+                if filiere is not None and cible.id_departement == filiere.id_departement:
+                    return True
+        # TRONC_COMMUN : aucun rattachement structuel d'un compte -> exige id_document
+    return False
 
 
 @router.post(
@@ -413,7 +441,7 @@ async def emettre_avertissement(
             code="ACCES_REFUSE",
             message="Vous ne pouvez pas vous cibler vous-meme.",
         )
-    # un MODERATEUR ne peut cibler QUE ETUDIANT / ENSEIGNANT ; l'ADMINISTRATEUR
+    # un MODERATEUR ne peut cibler QUE un compte ETUDIANT ; l'ADMINISTRATEUR
     # peut cibler tout role SAUF lui-meme (garde ci-dessus)
     if (
         utilisateur_courant.role == RoleUtilisateur.MODERATEUR
@@ -423,10 +451,27 @@ async def emettre_avertissement(
             status_code=403,
             code="ACCES_REFUSE",
             message=(
-                "Un moderateur ne peut cibler que des comptes ETUDIANT ou ENSEIGNANT."
+                "Un moderateur ne peut cibler que des comptes ETUDIANT — "
+                "un avertissement au staff relève de l'administration."
             ),
             details={"role_cible": cible.role.value},
         )
+    # C5/M2 (revue 2026-12-24) : le MODERATEUR ne cible que DANS son périmètre EN
+    # MANDAT (mandat expiré = aucun périmètre) : soit le document de contexte est
+    # couvert, soit l'étudiant se dérive structurellement du périmètre.
+    if utilisateur_courant.role == RoleUtilisateur.MODERATEUR:
+        perimetres = await charger_perimetres_en_mandat(db, utilisateur_courant.id)
+        if payload.id_document is not None:
+            couvert = await couvre_document(db, perimetres, document)
+        else:
+            couvert = await _cible_dans_perimetres(db, perimetres, cible)
+        if not couvert:
+            raise ErreurAPI(
+                status_code=403,
+                code="HORS_PERIMETRE",
+                message="Cette cible est hors de votre périmètre de modération.",
+                details={"id_utilisateur_cible": cible.id},
+            )
 
     nature = NatureAvertissement(payload.nature)
     avertissement = Avertissement(

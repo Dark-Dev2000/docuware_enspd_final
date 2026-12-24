@@ -27,9 +27,16 @@ async def _emettre(client, entetes, **corps):
 # ------------------------------------------------------------------ cas g
 async def test_g_avertissements(client, creer_compte, creer_staff):
     admin = await creer_staff("G139981", "g139981@enspd-udo.cm", role="ADMINISTRATEUR")
-    mod = await creer_staff("G139982", "g139982@enspd-udo.cm")
-    etu1 = await creer_compte("24G00981", "24g00981@enspd-udo.cm")
-    etu2 = await creer_compte("24G00982", "24g00982@enspd-udo.cm")
+    etu_temp = await creer_compte("24G00980", "24g00980@enspd-udo.cm")
+    ids = await _referentiels(client, etu_temp["entetes"])
+    id_dept_git = next(d["id"] for d in ids["brut"]["departements"] if d["code"] == "GIT")
+    # C5 (revue 2026-12-24) : le modérateur ne cible que DANS son périmètre — ici
+    # le département GIT (les étudiants portent id_departement=GIT).
+    mod = await creer_staff(
+        "G139982", "g139982@enspd-udo.cm", perimetres=[{"type": "DEPARTEMENT", "id_cible": id_dept_git}]
+    )
+    etu1 = await creer_compte("24G00981", "24g00981@enspd-udo.cm", id_departement=id_dept_git)
+    etu2 = await creer_compte("24G00982", "24g00982@enspd-udo.cm", id_departement=id_dept_git)
 
     # MODERATEUR avertit un étudiant -> 201 + notification AVERTISSEMENT
     reponse = await _emettre(
@@ -57,7 +64,8 @@ async def test_g_avertissements(client, creer_compte, creer_staff):
     corps_erreur = _assert_erreur_uniforme(reponse, 404)
     assert corps_erreur["code"] == "INTROUVABLE"
 
-    # MODERATEUR cible un ADMIN -> 403 ; cible un MODERATEUR -> 403
+    # MODERATEUR cible un ADMIN -> 403 ; cible un MODERATEUR -> 403 ;
+    # C5 : cible un ENSEIGNANT -> 403 (l'avertissement au staff relève de l'admin)
     reponse = await _emettre(
         client, mod["entetes"],
         id_utilisateur_cible=admin["utilisateur"]["id"],
@@ -72,6 +80,23 @@ async def test_g_avertissements(client, creer_compte, creer_staff):
     )
     corps_erreur = _assert_erreur_uniforme(reponse, 403)
     assert corps_erreur["code"] == "ACCES_REFUSE"
+    enseignant_hors_cible = await creer_compte("G139983", "g139983@enspd-udo.cm", id_departement=id_dept_git)
+    reponse = await _emettre(
+        client, mod["entetes"],
+        id_utilisateur_cible=enseignant_hors_cible["utilisateur"]["id"],
+        nature="SUSPENSION", motif="staff non ciblable par un modérateur",
+    )
+    corps_erreur = _assert_erreur_uniforme(reponse, 403)
+    assert corps_erreur["code"] == "ACCES_REFUSE"
+    # C5 : un étudiant HORS département couvert -> 403 HORS_PERIMETRE
+    etu_hors = await creer_compte("24G00984", "24g00984@enspd-udo.cm")  # sans département
+    reponse = await _emettre(
+        client, mod["entetes"],
+        id_utilisateur_cible=etu_hors["utilisateur"]["id"],
+        nature="AVERTISSEMENT", motif="hors périmètre",
+    )
+    corps_erreur = _assert_erreur_uniforme(reponse, 403)
+    assert corps_erreur["code"] == "HORS_PERIMETRE"
     reponse = await _emettre(
         client, mod["entetes"],
         id_utilisateur_cible=mod["utilisateur"]["id"],
@@ -96,8 +121,28 @@ async def test_g_avertissements(client, creer_compte, creer_staff):
     assert reponse.status_code == 201, reponse.text
     assert reponse.json()["nature"] == "SUSPENSION"
     assert reponse.json()["statut_compte_cible"] == "SUSPENDU"
-    notifications = await _types_notifications(client, etu2["entetes"])
-    assert any(n["type"] == "SUSPENSION" for n in notifications)
+    # M1 (revue 2026-12-24) : le compte suspendu ne peut PLUS utiliser son jeton
+    # d'accès (403 COMPTE_SUSPENDU) — la notification est vérifiée directement en base.
+    reponse = await client.get("/api/notifications", headers=etu2["entetes"])
+    assert reponse.status_code == 403
+    assert reponse.json()["code"] == "COMPTE_SUSPENDU"
+    from sqlalchemy import text as _text
+    from app.core.db import engine as _engine
+    from sqlalchemy.ext.asyncio import create_async_engine as _cae
+    from sqlalchemy.orm import sessionmaker as _sm
+    moteur = _cae(str(_engine.url), isolation_level="AUTOCOMMIT")
+    async with moteur.connect() as connexion:
+        ligne = (
+            await connexion.execute(
+                _text(
+                    "SELECT count(*) FROM notification WHERE id_destinataire = :id "
+                    "AND type = 'SUSPENSION'"
+                ),
+                {"id": etu2["utilisateur"]["id"]},
+            )
+        ).scalar()
+    await moteur.dispose()
+    assert ligne >= 1, "la notification SUSPENSION doit exister pour la cible"
     reponse = await client.get(
         "/api/admin/journal", headers=admin["entetes"], params={"action": "SUSPENSION"}
     )

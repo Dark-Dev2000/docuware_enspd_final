@@ -300,6 +300,18 @@ async def _charger_pour_acces(db: AsyncSession, id_document: int) -> Document:
     return document
 
 
+async def _publie_en_direct(db: AsyncSession, utilisateur: Utilisateur) -> bool:
+    """M2 (revue 2026-12-24) : la publication directe (statut VALIDE sans re-modération)
+    est réservée à l'ENSEIGNANT et à l'ADMINISTRATEUR ; un MODERATEUR ne publie en
+    direct QUE s'il a au moins un périmètre EN MANDAT actif (mandat expiré = dépôt
+    re-modéré comme un étudiant)."""
+    if utilisateur.role in (RoleUtilisateur.ENSEIGNANT, RoleUtilisateur.ADMINISTRATEUR):
+        return True
+    if utilisateur.role != RoleUtilisateur.MODERATEUR:
+        return False
+    return bool(await charger_perimetres_en_mandat(db, utilisateur.id))
+
+
 async def _verifier_acces(
     db: AsyncSession, document: Document, utilisateur: Utilisateur
 ) -> None:
@@ -472,7 +484,7 @@ async def deposer_document(
 
     statut = (
         StatutDocument.VALIDE
-        if utilisateur_courant.role in ROLES_PUBLICATION_DIRECTE
+        if await _publie_en_direct(db, utilisateur_courant)
         else StatutDocument.EN_ATTENTE
     )
     alerte_doublon = await _doublon_existant(db, depot.hash_sha256)
@@ -559,7 +571,7 @@ async def creer_document(
 
     statut = (
         StatutDocument.VALIDE
-        if utilisateur_courant.role in ROLES_PUBLICATION_DIRECTE
+        if await _publie_en_direct(db, utilisateur_courant)
         else StatutDocument.EN_ATTENTE
     )
     alerte_doublon = await _doublon_existant(db, depot.hash_sha256)
@@ -1125,7 +1137,7 @@ async def ajouter_version(
 
     statut = (
         StatutDocument.VALIDE
-        if utilisateur_courant.role in ROLES_PUBLICATION_DIRECTE
+        if await _publie_en_direct(db, utilisateur_courant)
         else StatutDocument.EN_ATTENTE  # re-moderation COMPLETE : version ET document
     )
     version = VersionDocument(

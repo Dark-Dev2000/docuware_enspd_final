@@ -200,6 +200,7 @@ def creer_staff(client):
                         id_cible=spec["id_cible"],
                         niveau=spec.get("niveau"),
                         id_axe=spec.get("id_axe"),
+                        date_fin_mandat=spec.get("date_fin_mandat"),
                         actif=True,
                     )
                 )

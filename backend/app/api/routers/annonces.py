@@ -23,11 +23,11 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, require_role
+from app.api.deps import charger_perimetres_en_mandat, get_db, require_role
 from app.core.errors import ErreurAPI
 from app.models.academic import Axe, Departement, Filiere, Module, Promotion
 from app.models.audit import JournalActivite
-from app.models.moderation import Annonce, CibleAnnonce, Notification
+from app.models.moderation import Annonce, CibleAnnonce, Notification, TypePerimetre
 from app.models.utilisateur import RoleUtilisateur, StatutCompte, Utilisateur
 from app.schemas.admin import AnnonceBody, AnnonceResponse
 
@@ -135,6 +135,67 @@ async def publier_annonce(
     db: AsyncSession = Depends(get_db),
 ) -> AnnonceResponse:
     destinataires = await _destinataires(db, payload)
+
+    # C5 (revue 2026-12-24) : un MODERATEUR n'annonce que DANS son périmètre EN MANDAT
+    # (mandat expiré = aucun périmètre, M2). Dérivation autorisée : le DÉPARTEMENT
+    # porteur (périmètre DEPARTEMENT direct ; FILIERE / AXE -> filière -> département ;
+    # CLASSE -> département du module). PROMOTION n'est dérivable d'aucun type de
+    # périmètre (le compte ne porte pas sa filière) -> réservé à admin/enseignant.
+    if utilisateur_courant.role == RoleUtilisateur.MODERATEUR:
+        perimetres = await charger_perimetres_en_mandat(db, utilisateur_courant.id)
+        departements_couverts: set[int] = set()
+        for perimetre in perimetres:
+            if perimetre.type_perimetre == TypePerimetre.DEPARTEMENT:
+                departements_couverts.add(perimetre.id_cible)
+            elif perimetre.type_perimetre == TypePerimetre.FILIERE:
+                filiere = await db.get(Filiere, perimetre.id_cible)
+                if filiere is not None:
+                    departements_couverts.add(filiere.id_departement)
+            elif perimetre.type_perimetre == TypePerimetre.AXE:
+                axe = await db.get(Axe, perimetre.id_cible)
+                if axe is not None:
+                    filiere = await db.get(Filiere, axe.id_filiere)
+                    if filiere is not None:
+                        departements_couverts.add(filiere.id_departement)
+        departements_couverts.discard(None)
+
+        cible = CibleAnnonce(payload.cible)
+        couvert = False
+        if cible == CibleAnnonce.DEPARTEMENT:
+            couvert = payload.id_cible in departements_couverts
+        elif cible == CibleAnnonce.FILIERE:
+            filiere = await db.get(Filiere, payload.id_cible)
+            couvert = filiere is not None and filiere.id_departement in departements_couverts
+        elif cible == CibleAnnonce.AXE:
+            axe = await db.get(Axe, payload.id_cible)
+            if axe is not None:
+                filiere = await db.get(Filiere, axe.id_filiere)
+                couvert = filiere is not None and filiere.id_departement in departements_couverts
+        elif cible == CibleAnnonce.CLASSE:
+            module = await db.get(Module, payload.id_cible)
+            if module is not None and module.id_axe is not None:
+                axe_module = await db.get(Axe, module.id_axe)
+                filiere_module = (
+                    await db.get(Filiere, axe_module.id_filiere) if axe_module is not None else None
+                )
+                couvert = (
+                    filiere_module is not None
+                    and filiere_module.id_departement in departements_couverts
+                )
+            elif module is not None and module.id_filiere is not None:
+                filiere_module = await db.get(Filiere, module.id_filiere)
+                couvert = (
+                    filiere_module is not None
+                    and filiere_module.id_departement in departements_couverts
+                )
+        if not couvert:
+            raise ErreurAPI(
+                status_code=403,
+                code="HORS_PERIMETRE",
+                message="Cette annonce est hors de votre périmètre de modération.",
+                details={"cible": payload.cible, "id_cible": payload.id_cible},
+            )
+
     vises = [d for d in destinataires if d.id != utilisateur_courant.id]
 
     annonce = Annonce(

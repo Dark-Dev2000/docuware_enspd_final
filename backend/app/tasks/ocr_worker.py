@@ -19,6 +19,7 @@ import asyncio
 import logging
 import re
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -73,6 +74,8 @@ def _lire_images(chemin_archive: Path) -> list[bytes]:
 
 async def traiter_job(id_job: int) -> None:
     """Traite UN job OCR : moteur -> PDF recherchable -> texte_ocr -> search_vector -> conclusion."""
+    id_document: int | None = None
+    id_version: int | None = None
     try:
         async with SessionLocale() as session:
             job = await session.get(OcrJob, id_job)
@@ -80,6 +83,8 @@ async def traiter_job(id_job: int) -> None:
                 return  # deja traite par un autre worker
             version = await session.get(VersionDocument, job.id_version)
             document = await session.get(Document, job.id_document)
+            id_document = document.id
+            id_version = version.id
             auteur = await session.get(Utilisateur, document.id_auteur)
             titre_document = document.titre
             description_document = document.description
@@ -150,6 +155,31 @@ async def traiter_job(id_job: int) -> None:
                     .where(OcrJob.id == id_job)
                     .values(statut=StatutOcrJob.ECHEC, message_erreur=message, date_fin=sa.func.now())
                 )
+                # B2 (revue 2026-12-24) : le document ne reste JAMAIS bloqué en
+                # TRAITEMENT_OCR sans relance — il repart EN_ATTENTE (modérable, et
+                # l'auteur peut re-scanner). La version suit son document.
+                if id_document is not None:
+                    await session.execute(
+                        sa.update(Document)
+                        .where(
+                            sa.and_(
+                                Document.id == id_document,
+                                Document.statut == StatutDocument.TRAITEMENT_OCR,
+                            )
+                        )
+                        .values(statut=StatutDocument.EN_ATTENTE)
+                    )
+                if id_version is not None:
+                    await session.execute(
+                        sa.update(VersionDocument)
+                        .where(
+                            sa.and_(
+                                VersionDocument.id == id_version,
+                                VersionDocument.statut == StatutDocument.TRAITEMENT_OCR,
+                            )
+                        )
+                        .values(statut=StatutDocument.EN_ATTENTE)
+                    )
                 await session.commit()
         except Exception:  # pragma: no cover
             logger.exception("Impossible d'enregistrer l'echec du job OCR %s", id_job)
@@ -164,10 +194,21 @@ async def traiter_jobs_disponibles() -> int:
     """
     reglages = get_settings()
     concurrence = max(1, int(reglages.ocr_worker_concurrency))
+    # Mineur (revue 2026-12-24) : le claim EXCLU les jobs deja réclamés (date_debut
+    # posé) — SKIP LOCKED ne couvre que l'instant du claim, deux workers successifs
+    # reprenaient autrement le MÊME job (double traitement, un seul livré).
+    # Un job réclamé depuis > 10 min est considéré abandonné (worker mort) et repris.
+    limite_reprise = datetime.now(timezone.utc) - timedelta(minutes=10)
     async with SessionLocale() as session:
         sous_requete = (
             sa.select(OcrJob.id)
-            .where(OcrJob.statut == StatutOcrJob.EN_COURS)
+            .where(
+                OcrJob.statut == StatutOcrJob.EN_COURS,
+                sa.or_(
+                    OcrJob.date_debut.is_(None),
+                    OcrJob.date_debut < limite_reprise,
+                ),
+            )
             .order_by(OcrJob.id)
             .limit(concurrence)
             .with_for_update(skip_locked=True)

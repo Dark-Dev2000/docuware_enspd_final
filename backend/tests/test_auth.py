@@ -58,6 +58,11 @@ async def _inscrire(
         "prenom": "Ulrich",
         "mot_de_passe": MOT_DE_PASSE,
     }
+    # B3 (revue 2026-12-24) : l'inscription ETUDIANT exige promotion + département —
+    # defaults de test (promotion N1 id=1, département GIT id=1) sauf override explicite.
+    if re.match(r"^\d{2}G", matricule):
+        corps.setdefault("id_promotion", 1)
+        corps.setdefault("id_departement", 1)
     corps.update(champs)
     return await client.post(f"{BASE}/register", json=corps)
 
@@ -192,12 +197,13 @@ async def test_e_login_apres_verification_200(client, caplog):
 
 # ------------------------------------------------------------------ cas f
 async def test_f_register_sans_id_promotion_ni_departement(client):
-    # Champs optionnels absents -> accepte (aucun 422 pour leur absence)
-    r = await _inscrire(client, "24G00339", "24g00339@enspd-udo.cm")
-    assert r.status_code == 201, r.text
-    corps = r.json()
-    assert corps["id_promotion"] is None
-    assert corps["id_departement"] is None
+    # B3 (revue 2026-12-24) : l'inscription ETUDIANT SANS rattachement -> 422 CHAMP_REQUIS
+    # (une annonce ciblée PROMOTION/DEPARTEMENT n'aurait sinon aucun destinataire)
+    r = await _inscrire(
+        client, "24G00339", "24g00339@enspd-udo.cm", id_promotion=None, id_departement=None
+    )
+    corps = _assert_erreur_uniforme(r, 422)
+    assert corps["code"] == "CHAMP_REQUIS"
 
 
 # ------------------------------------------------------------------ complements
@@ -211,8 +217,10 @@ async def test_champs_optionnels_acceptes_sils_sont_fournis(client):
     assert corps["id_promotion"] == 1
     assert corps["id_departement"] == 1
 
-    # Valeur inexistante -> 404 JSON uniforme
-    r = await _inscrire(client, "24G00341", "24g00341@enspd-udo.cm", id_departement=99999)
+    # Valeur inexistante -> 404 JSON uniforme (promotion fournie pour passer le garde B3)
+    r = await _inscrire(
+        client, "24G00341", "24g00341@enspd-udo.cm", id_promotion=1, id_departement=99999
+    )
     corps = _assert_erreur_uniforme(r, 404)
     assert corps["code"] == "DEPARTEMENT_INTROUVABLE"
 

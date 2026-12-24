@@ -343,7 +343,9 @@ async def test_l_ocr_echec_api_reste_operationnelle(client, creer_compte, monkey
     statut = await _statut(client, etudiant["entetes"], scan["document_id"])
     assert statut["statut"] == "ECHEC"
     assert statut["progression"] < 100
-    assert statut["statut_document"] == "TRAITEMENT_OCR"  # le document reste en traitement
+    # B2 (revue 2026-12-24) : le document NE reste PAS bloqué en TRAITEMENT_OCR —
+    # il repart EN_ATTENTE pour être modéré / re-scanné par l'auteur.
+    assert statut["statut_document"] == "EN_ATTENTE"
     assert statut["message_erreur"], "message_erreur doit expliquer l'echec"
     assert "PaddleOCR" in statut["message_erreur"]
 
@@ -353,8 +355,9 @@ async def test_l_ocr_echec_api_reste_operationnelle(client, creer_compte, monkey
     reponse = await client.get(EXPLORER, headers=etudiant["entetes"])
     assert reponse.status_code == 200
     vue = reponse.json()
-    assert vue["documents"]["total"] == 1  # son propre document TRAITEMENT_OCR reste visible pour lui
-    assert vue["documents"]["items"][0]["progression_ocr"] is not None
+    assert vue["documents"]["total"] == 1  # son propre document reste visible pour lui (auteur)
+    # B2 (revue 2026-12-24) : le document a quitté TRAITEMENT_OCR -> plus de progression OCR
+    assert vue["documents"]["items"][0]["progression_ocr"] is None
 
     # depot classique toujours operationnel apres l'echec OCR
     reponse = await client.post(

@@ -18,10 +18,23 @@
 import { client } from './client.js';
 
 /** Inscription publique. Profil (ETUDIANT / ENSEIGNANT) détecté côté back via le matricule. */
-export function register({ matricule, email, nom, prenom, mot_de_passe }) {
+export function register({ matricule, email, nom, prenom, mot_de_passe, id_promotion, id_departement }) {
+  // B3 (revue 2026-12-24) : l'inscription ETUDIANT exige le rattachement promotion +
+  // département (contrôle back 422 CHAMP_REQUIS) — l'ENSEIGNANT reste sans promotion.
+  const corps = { matricule, email, nom, prenom, mot_de_passe };
+  if (id_promotion != null) corps.id_promotion = id_promotion;
+  if (id_departement != null) corps.id_departement = id_departement;
   return client
-    .post('/auth/register', { matricule, email, nom, prenom, mot_de_passe })
+    .post('/auth/register', corps)
     .then((reponse) => reponse.data); // 201 -> UtilisateurPublic
+}
+
+/** B3 : promotions + départements du formulaire d'inscription (route PUBLIQUE du back,
+ *  lecture seule — la route /referentiels du contrat reste authentifiée). */
+export function referentielsInscription() {
+  return client
+    .get('/referentiels/inscription')
+    .then((reponse) => reponse.data); // -> {departements, promotions}
 }
 
 /** Vérification de l'e-mail institutionnel (active le compte). */

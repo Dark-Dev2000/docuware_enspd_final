@@ -56,3 +56,21 @@ export function estMatriculeENSPD(valeur) {
 }
 
 export const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * B3 (revue 2026-12-24) : le rattachement promotion + département est OBLIGATOIRE
+ * pour un compte Étudiant (une annonce ciblée PROMOTION/DEPARTEMENT n'aurait sinon
+ * aucun destinataire). Retourne un message d'erreur ou null.
+ */
+export function validerRattachementEtudiant(idPromotion, idDepartement) {
+  if (idPromotion == null && idDepartement == null) {
+    return 'La promotion et le département sont obligatoires pour un compte Étudiant.';
+  }
+  if (idPromotion == null) {
+    return 'La promotion est obligatoire pour un compte Étudiant.';
+  }
+  if (idDepartement == null) {
+    return 'Le département est obligatoire pour un compte Étudiant.';
+  }
+  return null;
+}

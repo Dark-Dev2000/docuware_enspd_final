@@ -320,3 +320,21 @@ class ArchiveResponse(BaseModel):
     id: int
     statut: str
     date_archive: datetime
+
+
+# ------------------------------------------------------------------ B3 (revue 2026-12-24) : affectation
+class AffectationBody(BaseModel):
+    """Body de PATCH /api/admin/utilisateurs/{id}/affectation — au moins un champ."""
+
+    id_promotion: int | None = None
+    id_departement: int | None = None
+
+
+class AffectationResponse(BaseModel):
+    """Reponse 200 de PATCH /api/admin/utilisateurs/{id}/affectation."""
+
+    id: int
+    matricule: str
+    role: str
+    id_promotion: int | None
+    id_departement: int | None

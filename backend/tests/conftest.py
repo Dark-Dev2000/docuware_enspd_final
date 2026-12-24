@@ -130,6 +130,14 @@ def creer_compte(client, caplog):
                 "prenom": "Ulrich",
                 "mot_de_passe": MOT_DE_PASSE_TESTS,
             }
+            # B3 (revue 2026-12-24) : l'inscription ETUDIANT exige promotion + département ;
+            # defaults de test (promotion N1 = id 1, département GIT = id 1) sauf override
+            # explicite (y compris id_promotion=None pour simuler un compte legacy).
+            import re as _re
+
+            if _re.match(r"^\d{2}G", matricule):
+                corps.setdefault("id_promotion", 1)
+                corps.setdefault("id_departement", 1)
             corps.update(champs)
             reponse = await client.post("/api/auth/register", json=corps)
             assert reponse.status_code == 201, reponse.text

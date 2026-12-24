@@ -23,7 +23,7 @@ from typing import Literal
 
 from app.api.deps import get_db, require_role
 from app.core.errors import ErreurAPI
-from app.models.academic import Axe, Departement, Filiere
+from app.models.academic import Axe, Departement, Filiere, Promotion
 from app.models.audit import JournalActivite
 from app.models.document import Document, StatutDocument
 from app.models.moderation import (
@@ -37,6 +37,8 @@ from app.models.moderation import (
 )
 from app.models.utilisateur import RoleUtilisateur, StatutCompte, Utilisateur
 from app.schemas.admin import (
+    AffectationBody,
+    AffectationResponse,
     JournalItem,
     JournalResponse,
     JournalUtilisateurRef,
@@ -356,6 +358,75 @@ async def lister_utilisateurs(
         total=total,
         page=page,
         page_size=page_size,
+    )
+
+
+# ------------------------------------------------------------------ B3. PATCH /admin/utilisateurs/{id}/affectation
+@router.patch(
+    "/utilisateurs/{id_utilisateur}/affectation",
+    response_model=AffectationResponse,
+    summary="B3 (revue 2026-12-24) : rattachement promotion/département d'un compte (correction a posteriori)",
+)
+async def affecter_utilisateur(
+    id_utilisateur: int,
+    payload: AffectationBody,
+    _admin: Utilisateur = Depends(require_role(RoleUtilisateur.ADMINISTRATEUR)),
+    db: AsyncSession = Depends(get_db),
+) -> AffectationResponse:
+    cible = await db.get(Utilisateur, id_utilisateur)
+    if cible is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="INTROUVABLE",
+            message="Cet utilisateur n'existe pas.",
+            details={"id_utilisateur": id_utilisateur},
+        )
+    if payload.id_promotion is None and payload.id_departement is None:
+        raise ErreurAPI(
+            status_code=422,
+            code="VALIDATION_ERROR",
+            message="Fournir au moins id_promotion ou id_departement.",
+            details={"champ": "id_promotion"},
+        )
+    if payload.id_promotion is not None and await db.get(Promotion, payload.id_promotion) is None:
+        raise ErreurAPI(
+            status_code=404,
+            code="PROMOTION_INTROUVABLE",
+            message="La promotion indiquée n'existe pas.",
+            details={"champ": "id_promotion", "valeur": payload.id_promotion},
+        )
+    if (
+        payload.id_departement is not None
+        and await db.get(Departement, payload.id_departement) is None
+    ):
+        raise ErreurAPI(
+            status_code=404,
+            code="DEPARTEMENT_INTROUVABLE",
+            message="Le département indiqué n'existe pas.",
+            details={"champ": "id_departement", "valeur": payload.id_departement},
+        )
+
+    cible.id_promotion = payload.id_promotion
+    cible.id_departement = payload.id_departement
+    db.add(
+        JournalActivite(
+            id_utilisateur=_admin.id,
+            action="ACTUALISATION_AFFECTATION",
+            details={
+                "id_utilisateur_cible": cible.id,
+                "id_promotion": payload.id_promotion,
+                "id_departement": payload.id_departement,
+            },
+        )
+    )
+    await db.commit()
+    await db.refresh(cible)
+    return AffectationResponse(
+        id=cible.id,
+        matricule=cible.matricule,
+        role=cible.role.value,
+        id_promotion=cible.id_promotion,
+        id_departement=cible.id_departement,
     )
 
 

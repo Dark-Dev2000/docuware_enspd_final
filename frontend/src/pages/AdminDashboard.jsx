@@ -45,6 +45,7 @@ import { emettreAvertissement } from '../api/moderation.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dateCourte, dateSeule } from '../utils/documents.js';
 import { libelleErreur } from '../utils/erreurs.js';
+import OngletUtilisateurs from '../components/admin/OngletUtilisateurs.jsx';
 import {
   LIBELLES_STATUTS_REQUETE,
   LIBELLES_TYPES_PERIMETRE,
@@ -65,6 +66,7 @@ const ONGLETS = [
   { cle: 'requetes', label: 'Requêtes' },
   { cle: 'journal', label: 'Journal d\u2019activité' },
   { cle: 'avertissements', label: 'Avertissements' },
+  { cle: 'utilisateurs', label: 'Utilisateurs' },
 ];
 
 const LIBELLES_ROLES = {
@@ -1346,12 +1348,12 @@ export default function AdminDashboard() {
         <h1 className="text-xl font-bold text-slate-800">Administration</h1>
         <p className="mt-1 text-sm text-slate-500">
           Modérateurs et quotas, requêtes des modérateurs, journal d'activité, avertissements
-          et suspensions.
+          et suspensions, rattachement promotion/département des comptes.
         </p>
       </div>
 
       {/* Barre d'onglets */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:grid-cols-4" role="tablist" aria-label="Sections d'administration">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:grid-cols-5" role="tablist" aria-label="Sections d'administration">
         {ONGLETS.map((entree) => (
           <button
             key={entree.cle}
@@ -1379,6 +1381,7 @@ export default function AdminDashboard() {
           onMesureEmise={rafraichirAnnuaire}
         />
       ) : null}
+      {onglet === 'utilisateurs' ? <OngletUtilisateurs /> : null}
     </div>
   );
 }

@@ -72,6 +72,19 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
             details={"formats_attendus": FORMATS_MATRICULES},
         )
 
+    # B3 (revue 2026-12-24) : l'inscription ETUDIANT EXIGE le rattachement promotion +
+    # département — sans eux, une annonce ciblée PROMOTION/DEPARTEMENT n'a aucun
+    # destinataire. L'ENSEIGNANT reste sans promotion (son département est optionnel).
+    if role == RoleUtilisateur.ETUDIANT.value and (
+        payload.id_promotion is None or payload.id_departement is None
+    ):
+        raise ErreurAPI(
+            status_code=422,
+            code="CHAMP_REQUIS",
+            message="L'inscription étudiant exige la promotion et le département.",
+            details={"champ": "id_promotion" if payload.id_promotion is None else "id_departement"},
+        )
+
     email = payload.email.lower()
 
     matricule_existant = await db.scalar(select(Utilisateur).where(Utilisateur.matricule == payload.matricule))

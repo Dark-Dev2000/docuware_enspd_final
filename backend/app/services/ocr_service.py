@@ -12,7 +12,9 @@ reste de la GED : le worker marque simplement le job ECHEC avec un message.
 import asyncio
 import io
 import logging
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Awaitable, Callable
 
 from app.core.config import get_settings
@@ -20,6 +22,10 @@ from app.core.config import get_settings
 logger = logging.getLogger("ged_enspd.ocr")
 
 ProgressionCallback = Callable[[int], Awaitable[None]]
+
+# Moteur PaddleOCR instancié UNE fois (chargement de modèles coûteux) ; remis à
+# None après une panne pour re-tenter l'initialisation au job suivant.
+_MOTEUR_CACHE = None
 
 # Paliers simules par le moteur MOCK (~0,4 s par palier : ~2 s au total)
 _PALIERS_MOCK = (10, 30, 50, 70, 90)
@@ -83,39 +89,79 @@ async def _moteur_paddle_async(images: list[bytes], callback: ProgressionCallbac
     return resultat
 
 
+def _initialiser_moteur():
+    """B2 (revue 2026-12-24) : init compatible PaddleOCR 2.x ET 3.x.
+    3.x REFUSE show_log (ValueError, pas TypeError) et cls. On essaie du plus récent
+    au plus ancien, en repli minimal si tout le reste échoue."""
+    try:
+        from paddleocr import PaddleOCR  # extras OPTIONNELS : pip install -e ".[ocr]"
+    except Exception as exc:
+        raise ErreurMoteurOcr(
+            "PaddleOCR est indisponible : installez les extras OCR (pip install -e \".[ocr]\")."
+        ) from exc
+    lang = get_settings().ocr_lang
+    essais = (
+        {"lang": lang},
+        {"lang": lang, "show_log": False},
+        {"lang": lang, "use_angle_cls": True, "show_log": False},
+    )
+    dernier_echec: Exception | None = None
+    for kwargs in essais:
+        try:
+            return PaddleOCR(**kwargs)
+        except (TypeError, ValueError) as exc:
+            dernier_echec = exc
+    raise ErreurMoteurOcr(
+        f"Initialisation de PaddleOCR impossible (versions 2.x/3.x essayées) : {dernier_echec}"
+    )
+
+
+def _extraire_lignes(brut: object) -> list[str]:
+    """B2 (revue 2026-12-24) : parse les DEUX formats de résultat :
+    - 3.x : dict {'rec_texts': [...]} (ou liste de dicts, une par page) ;
+    - 2.x : liste [[boîte, (texte, confiance)]]."""
+    lignes: list[str] = []
+    if brut is None:
+        return lignes
+    if isinstance(brut, dict):
+        for texte in brut.get("rec_texts") or []:
+            lignes.append(str(texte))
+        return lignes
+    if isinstance(brut, list):
+        for page in brut:
+            if page is None:
+                continue
+            if isinstance(page, dict):
+                for texte in page.get("rec_texts") or []:
+                    lignes.append(str(texte))
+            else:
+                for bloc in page or []:
+                    try:
+                        lignes.append(str(bloc[1][0]))
+                    except Exception:  # noqa: BLE001 — bloc malformé ignoré
+                        continue
+    return lignes
+
+
 def _moteur_paddle(images: list[bytes]) -> ResultatOcr:
     """PaddleOCR reel : redressement + extraction texte + PDF recherchable.
 
     Execute dans un thread (jamais dans la boucle evenementielle, jamais en requete HTTP).
     """
+    global _MOTEUR_CACHE
     try:
-        import tempfile
-        from pathlib import Path
-
-        from paddleocr import PaddleOCR  # extras OPTIONNELS : pip install -e ".[ocr]"
-    except Exception as exc:  # pragma: no cover - depend de l'installation
-        raise ErreurMoteurOcr(
-            "PaddleOCR est indisponible : installez les extras OCR (pip install -e \".[ocr]\")."
-        ) from exc
-
-    try:
-        try:
-            moteur = PaddleOCR(lang=get_settings().ocr_lang, use_angle_cls=True, show_log=False)
-        except TypeError:  # versions recentes : show_log supprime
-            moteur = PaddleOCR(lang=get_settings().ocr_lang, use_angle_cls=True)
+        if _MOTEUR_CACHE is None:
+            _MOTEUR_CACHE = _initialiser_moteur()
+        moteur = _MOTEUR_CACHE
 
         textes_pages: list[str] = []
         with tempfile.TemporaryDirectory() as dossier:
             for index, image in enumerate(images, start=1):
                 chemin_image = Path(dossier) / f"page_{index:02d}.png"
                 chemin_image.write_bytes(image)
-                brut = moteur.ocr(str(chemin_image), cls=True)
-                lignes: list[str] = []
-                for page in brut or []:
-                    for bloc in page or []:
-                        # format classique : [boite, (texte, confiance)]
-                        lignes.append(str(bloc[1][0]))
-                textes_pages.append("\n".join(lignes))
+                # B2 : JAMAIS de cls= (refusé en 3.x) — le moteur gère l'orientation seul
+                brut = moteur.ocr(str(chemin_image))
+                textes_pages.append("\n".join(_extraire_lignes(brut)))
 
         texte = "\n\n".join(t for t in textes_pages if t)
         pdf_bytes = _pdf_recherchable(images, textes_pages)
@@ -123,6 +169,7 @@ def _moteur_paddle(images: list[bytes]) -> ResultatOcr:
     except ErreurMoteurOcr:
         raise
     except Exception as exc:
+        _MOTEUR_CACHE = None  # moteur en panne : ré-init à la prochaine tentative
         raise ErreurMoteurOcr(f"Echec du moteur PaddleOCR : {exc}") from exc
 
 

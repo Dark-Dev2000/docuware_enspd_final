@@ -3,16 +3,17 @@
  * - à l'inscription, 2 profils publics uniquement : Étudiant / Enseignant
  *   (jamais « Modérateur » — rôle attribué par l'administration) ;
  * - validation client des regex matricules ENSPD (section 4.1) ;
- * - AUCUN champ id_promotion / id_departement (optionnels côté back au Jalon 1,
- *   ils ne sont pas affichés et pas envoyés dans le payload register) ;
+ * - B3 (revue 2026-12-24) : l'inscription ÉTUDIANT exige la promotion et le
+ *   département (selects alimentés par la route PUBLIQUE /referentiels/inscription) —
+ *   une annonce ciblée n'a sinon aucun destinataire ; l'Enseignant reste sans promotion ;
  * - gestion des erreurs uniformes {"code","message","details"} avec libellés UI dédiés :
- *   422 matricule invalide, 409 doublon, 403 e-mail non vérifié, 401 identifiants,
- *   réseau indisponible. Jamais undefined, [object Object] ni stack trace.
+ *   422 matricule invalide / champ requis, 409 doublon, 403 e-mail non vérifié,
+ *   401 identifiants, réseau indisponible. Jamais undefined, [object Object] ni stack trace.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { register as apiRegister } from '../api/auth.js';
+import { register as apiRegister, referentielsInscription } from '../api/auth.js';
 import Alerte from '../components/common/Alerte.jsx';
 import Logo from '../components/common/Logo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -22,6 +23,7 @@ import {
   REGEX_EMAIL,
   normaliserMatricule,
   validerMatricule,
+  validerRattachementEtudiant,
 } from '../utils/matricules.js';
 import {
   estErreurDoublon,
@@ -61,6 +63,17 @@ export default function Connexion() {
   const [nom, setNom] = useState('');
   const [prenom, setPrenom] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
+  // B3 : rattachement promotion + département (obligatoire pour le profil Étudiant)
+  const [referentielsInscription, setReferentielsInscription] = useState(null);
+  const [idPromotion, setIdPromotion] = useState('');
+  const [idDepartement, setIdDepartement] = useState('');
+
+  useEffect(() => {
+    // Route PUBLIQUE du back (B3) : le formulaire d'inscription n'est pas authentifié.
+    referentielsInscription()
+      .then(setReferentielsInscription)
+      .catch(() => setReferentielsInscription(null)); // selects vides : le back revalide
+  }, []);
 
   const [erreursChamps, setErreursChamps] = useState({});
   const [erreurGlobale, setErreurGlobale] = useState(null); // {libelle, doublon, emailNonVerifie}
@@ -130,6 +143,16 @@ export default function Connexion() {
     if (motDePasse.length < 8) {
       champs.motDePasse = 'Mot de passe : 8 caractères minimum.';
     }
+    // B3 : promotion + département OBLIGATOIRES pour un compte Étudiant
+    if (profil === PROFILS.ETUDIANT) {
+      const erreurRattachement = validerRattachementEtudiant(
+        idPromotion === '' ? null : Number(idPromotion),
+        idDepartement === '' ? null : Number(idDepartement),
+      );
+      if (erreurRattachement) {
+        champs.rattachement = erreurRattachement;
+      }
+    }
 
     if (Object.keys(champs).length > 0) {
       setErreursChamps(champs);
@@ -141,15 +164,20 @@ export default function Connexion() {
 
     setEnCours(true);
     try {
-      // Payload EXACT : {matricule, email, nom, prenom, mot_de_passe} — rien d'autre.
-      // id_promotion / id_departement volontairement absents (optionnels au Jalon 1).
-      const utilisateurCree = await apiRegister({
+      // B3 : le payload étudiant porte id_promotion + id_departement (contrôle back 422) ;
+      // le payload enseignant reste {matricule, email, nom, prenom, mot_de_passe}.
+      const payload = {
         matricule: matriculeNormalise,
         email: email.trim().toLowerCase(),
         nom: nom.trim(),
         prenom: prenom.trim(),
         mot_de_passe: motDePasse,
-      });
+      };
+      if (profil === PROFILS.ETUDIANT) {
+        payload.id_promotion = Number(idPromotion);
+        payload.id_departement = Number(idDepartement);
+      }
+      const utilisateurCree = await apiRegister(payload);
       setSuccesInscription({
         role: utilisateurCree?.role ?? profil,
         message:
@@ -405,6 +433,45 @@ export default function Connexion() {
                     <ChampErreur nomChamp="prenom" />
                   </div>
                 </div>
+                <div className={profil === PROFILS.ETUDIANT ? 'grid gap-3 sm:grid-cols-2' : 'hidden'}>
+                  <div>
+                    <label className="etiquette" htmlFor="promotion-inscription">
+                      Promotion <span className="text-red-600">*</span>
+                    </label>
+                    <select
+                      id="promotion-inscription"
+                      className={champClasse('rattachement')}
+                      value={idPromotion}
+                      onChange={(e) => setIdPromotion(e.target.value)}
+                    >
+                      <option value="">— Choisir la promotion —</option>
+                      {(referentielsInscription?.promotions ?? []).map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.libelle} ({p.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="etiquette" htmlFor="departement-inscription">
+                      Département <span className="text-red-600">*</span>
+                    </label>
+                    <select
+                      id="departement-inscription"
+                      className={champClasse('rattachement')}
+                      value={idDepartement}
+                      onChange={(e) => setIdDepartement(e.target.value)}
+                    >
+                      <option value="">— Choisir le département —</option>
+                      {(referentielsInscription?.departements ?? []).map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.nom} ({d.code})
+                        </option>
+                      ))}
+                    </select>
+                    <ChampErreur nomChamp="rattachement" />
+                  </div>
+                </div>
                 <div>
                   <label className="etiquette" htmlFor="motdepasse-inscription">
                     Mot de passe
@@ -427,9 +494,9 @@ export default function Connexion() {
                   {enCours ? 'Inscription en cours…' : 'Créer mon compte'}
                 </button>
                 <p className="text-center text-xs text-slate-500">
-                  Le profil est détecté automatiquement via le matricule. Aucun champ promotion /
-                  département n'est requis au Jalon 1. Le rôle « Modérateur » est attribué par
-                  l'administration, jamais à l'inscription.
+                  Le profil est détecté automatiquement via le matricule. Pour un compte Étudiant,
+                  la promotion et le département sont obligatoires (annonces ciblées). Le rôle
+                  « Modérateur » est attribué par l'administration, jamais à l'inscription.
                 </p>
                 <p className="text-center text-xs text-slate-500">
                   Déjà inscrit ?{' '}

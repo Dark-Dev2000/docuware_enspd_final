@@ -61,6 +61,12 @@ export function libelleErreur(erreur) {
       ) {
         return 'Saisissez un terme de recherche (1 à 200 caractères).';
       }
+      if (code === 'CHAMP_REQUIS') {
+        const champ = erreur?.details?.champ;
+        return champ
+          ? `Champ obligatoire manquant : ${champ}.`
+          : 'Un champ obligatoire est manquant.';
+      }
       return 'Formulaire invalide : vérifiez les champs saisis (mot de passe : 8 caractères minimum).';
 
     case 409:

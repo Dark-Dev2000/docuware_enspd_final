@@ -321,3 +321,29 @@ class ReferentielResponse(BaseModel):
     modules: list[ModuleReferentiel]
     types_documents: list[TypeDocumentReferentiel]
     extensions: list[ExtensionReferentiel]
+
+
+# ------------------------------------------------------------------ B3 (revue 2026-12-24)
+class DepartementInscription(BaseModel):
+    """Département du formulaire d'inscription (route publique, lecture seule)."""
+
+    id: int
+    code: str
+    nom: str
+
+
+class PromotionInscription(BaseModel):
+    """Promotion du formulaire d'inscription (route publique, lecture seule)."""
+
+    id: int
+    code: str
+    libelle: str
+    niveau: int
+
+
+class ReferentielInscriptionResponse(BaseModel):
+    """Reponse 200 de GET /api/referentiels/inscription (SANS jeton : le formulaire
+    d'inscription n'est pas authentifie) — promotions + departements uniquement."""
+
+    departements: list[DepartementInscription]
+    promotions: list[PromotionInscription]

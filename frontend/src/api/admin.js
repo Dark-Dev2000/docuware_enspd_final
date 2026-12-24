@@ -120,6 +120,20 @@ export function revoquerModerateur(idUtilisateur) {
     .then((reponse) => reponse.data); // 200 -> RevocationResponse
 }
 
+/**
+ * B3 (revue 2026-12-24) : rattache un compte à une promotion et/ou un département
+ * (correction a posteriori des comptes inscrits sans rattachement).
+ * @param {number} idUtilisateur
+ * @param {{id_promotion?: number, id_departement?: number}} corps — au moins un champ.
+ */
+export function affecterUtilisateur(idUtilisateur, corps) {
+  return client
+    .patch(`/admin/utilisateurs/${idUtilisateur}/affectation`, nettoyer(corps), {
+      timeout: 30000,
+    })
+    .then((reponse) => reponse.data); // 200 -> AffectationResponse ; 404 PROMOTION/DEPARTEMENT_INTROUVABLE
+}
+
 /** Journal d'activité paginé (filtre action par préfixe, plage de dates optionnelle). */
 export function journalAdmin(params = {}) {
   return client

@@ -89,7 +89,8 @@ async def test_g_avertissements(client, creer_compte, creer_staff):
     corps_erreur = _assert_erreur_uniforme(reponse, 403)
     assert corps_erreur["code"] == "ACCES_REFUSE"
     # C5 : un étudiant HORS département couvert -> 403 HORS_PERIMETRE
-    etu_hors = await creer_compte("24G00984", "24g00984@enspd-udo.cm")  # sans département
+    # (créé en base sans département : l'API exige désormais le rattachement — B3)
+    etu_hors = await creer_staff("24G00984", "24g00984@enspd-udo.cm", role="ETUDIANT")
     reponse = await _emettre(
         client, mod["entetes"],
         id_utilisateur_cible=etu_hors["utilisateur"]["id"],

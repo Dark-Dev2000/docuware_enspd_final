@@ -10,6 +10,7 @@ from app.api.deps import get_current_user, get_db
 from app.models.academic import Axe, Departement, Filiere, Module, Promotion
 from app.models.document import Extension, RegleTypeExtension, TypeDocument
 from app.schemas.document import (
+    ReferentielInscriptionResponse,
     AxeReferentiel,
     DepartementReferentiel,
     ExtensionReferentiel,
@@ -114,5 +115,32 @@ async def lire_referentiels(
         ],
         extensions=[
             ExtensionReferentiel(id=e.id, extension=e.extension, mime=e.mime) for e in extensions
+        ],
+    )
+
+# ------------------------------------------------------------------ B3 (revue 2026-12-24)
+@router.get(
+    "/inscription",
+    response_model=ReferentielInscriptionResponse,
+    summary="Promotions et départements pour le formulaire d'inscription (PUBLIC, lecture seule)",
+)
+async def referentiels_inscription(db: AsyncSession = Depends(get_db)) -> ReferentielInscriptionResponse:
+    """Route PUBLIC (sans jeton) : le formulaire d'inscription n'est pas authentifié,
+    la route /referentiels du contrat reste authentifiée (contrat Jalon 2)."""
+    departements = (
+        await db.scalars(sa.select(Departement).order_by(Departement.nom))
+    ).all()
+    promotions = (
+        await db.scalars(
+            sa.select(Promotion).order_by(Promotion.niveau, Promotion.code)
+        )
+    ).all()
+    return ReferentielInscriptionResponse(
+        departements=[
+            {"id": d.id, "code": d.code, "nom": d.nom} for d in departements
+        ],
+        promotions=[
+            {"id": p.id, "code": p.code, "libelle": p.libelle, "niveau": p.niveau}
+            for p in promotions
         ],
     )

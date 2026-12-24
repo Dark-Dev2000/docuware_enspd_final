@@ -228,9 +228,20 @@ function OngletModerateurs({ onAnnuaireRafraichi }) {
         id_perimetre: edition.perimetre.id,
         type_perimetre: edition.perimetre.type_perimetre,
         id_cible: edition.perimetre.id_cible,
-        ...(Number.isFinite(Number(edition.perimetre.niveau))
+        // Lot 0c (refonte-ui) : « niveau » envoyé SEULEMENT s'il existe et est > 0 —
+        // Number(null) et Number('') valent 0 (Number.isFinite était donc vrai) et le
+        // corps partait avec niveau 0 : le back applique les champs du PATCH en
+        // REMPLACEMENT (schemas/admin.py), le périmètre AXE/FILIÈRE/DEPARTEMENT
+        // (sans niveau) était écrasé vers un niveau 0 invalide.
+        // Garde identique à celle de la nomination (ci-dessus).
+        ...((Number.isInteger(Number(edition.perimetre.niveau)) &&
+          Number(edition.perimetre.niveau) > 0)
           ? { niveau: Number(edition.perimetre.niveau) }
           : {}),
+        // Lot 0c (refonte-ui) : « id_axe » renvoyé tel quel quand le périmètre en a
+        // un (TRONC_COMMUN rattaché à un axe) — absent du corps aujourd'hui, le back
+        // le REPLACAIT par null : le rattachement à l'axe était effacé à chaque édition.
+        ...(edition.perimetre.id_axe ? { id_axe: edition.perimetre.id_axe } : {}),
         actif: actifEdition,
         // date_fin_mandat : sémantique PATCH du back (revue 2026-12-23) — une valeur
         // saisie est renvoyée telle quelle, une date VIDE alors que le périmètre en

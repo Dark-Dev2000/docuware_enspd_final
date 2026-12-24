@@ -64,19 +64,31 @@ services:
     # Worker OCR asynchrone (Jalon 2) : consomme les jobs EN_COURS crees par POST /api/ocr/scan.
     # OBLIGATOIRE : le MEME volume nomme que `backend`, monte au MEME chemin -> le worker lit
     # les pages deposees par FastAPI et ecrit les PDF OCR generes au meme emplacement.
-    # En production avec le moteur reel : OCR_ENGINE=PADDLE + `pip install -e ".[ocr]"`.
+    # Lot 0a (refonte-ui) : moteur REEL pour la demo — extras OCR epingles installes dans
+    # CETTE image via build-arg INSTALL_OCR=true (paddleocr==3.8.0, paddlepaddle==3.3.1)
+    # et OCR_ENGINE=PADDLE (surchargable par .env pour revenir au MOCK de dev).
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        INSTALL_OCR: "true"
     container_name: ged_enspd_worker
     env_file: .env
     environment:
       DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/${POSTGRES_DB:-ged_enspd}
+      # Lot 0a : PADDLE par defaut en compose (la variable .env garde la priorite :
+      # OCR_ENGINE=MOCK dans .env remet le simulateur de dev sans toucher au YAML).
+      OCR_ENGINE: ${OCR_ENGINE:-PADDLE}
     command: python -m app.tasks.ocr_worker
     volumes:
       - ./backend:/app/backend
       # Meme volume que backend : le flux OCR casse sans ce partage (fichier introuvable cote worker)
       - backend_storage:/app/backend/storage
+      # Lot 0a : modeles PaddleOCR (PP-OCRv5 mobiles ~ 10 Mo + dictionnaires) telecharges
+      # au PREMIER chargement puis conserves ici — jamais re-telecharges pendant la demo.
+      # Pre-telechargement AVANT la demo (voir docs/demo_telephone_https.md) :
+      #   docker compose run --rm worker python -c "from app.services.ocr_service import _initialiser_moteur; _initialiser_moteur(); print('modeles pretes')"
+      - paddle_models:/root/.paddlex
     depends_on:
       db:
         condition: service_healthy
@@ -100,12 +112,22 @@ services:
     # Front React 18 (Vite) construit puis servi par nginx : assets statiques + SPA +
     # proxy /api -> backend (VITE_API_BASE_URL=/api, relatif, est cuit au build).
     # En DEV, le front reste lanceable hors Docker : cd frontend && npm run dev (:5173).
+    # Lot 0b (refonte-ui) : + 8443:443 en HTTPS (certificat mkcert) — la caméra
+    # getUserMedia est bloquee par Chrome/Android sur un telephone en http non-localhost.
+    # Certificats a generer AVANT `docker compose up` (procédure complete :
+    # docs/demo_telephone_https.md) :
+    #   mkcert -cert-file nginx/certs/docuware.crt -key-file nginx/certs/docuware.key localhost <IP-LAN> ged-enspd.local
     build:
       context: .
       dockerfile: frontend/Dockerfile
     container_name: ged_enspd_frontend
     ports:
-      - "8080:80" # http://localhost:8080 — ne conflite pas avec le dev Vite (:5173)
+      - "8080:80"  # http://localhost:8080 — ne conflite pas avec le dev Vite (:5173)
+      - "8443:443" # https://<IP-du-PC>:8443 depuis le telephone (meme reseau local)
+    volumes:
+      # Certificats mkcert generes localement, JAMAIS versionnes (.gitignore) :
+      # nginx/certs/docuware.crt + docuware.key montes dans /etc/nginx/certs.
+      - ./nginx/certs:/etc/nginx/certs:ro
     depends_on:
       backend:
         condition: service_healthy
@@ -122,3 +144,5 @@ services:
 volumes:
   db_data:
   backend_storage:
+  # Lot 0a : cache des modeles PaddleOCR du worker (/root/.paddlex dans le conteneur)
+  paddle_models:

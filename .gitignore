@@ -17,3 +17,7 @@ docker-compose.override.yml
 .idea/
 .vscode/
 .DS_Store
+
+# Lot 0b (refonte-ui) : certificats locaux mkcert — JAMAIS versionnés
+nginx/certs/*
+!nginx/certs/.gitkeep

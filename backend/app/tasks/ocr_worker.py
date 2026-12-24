@@ -29,6 +29,7 @@ from app.core.db import SessionLocale
 from app.models.document import Document, OcrJob, StatutDocument, StatutOcrJob, VersionDocument
 from app.models.utilisateur import RoleUtilisateur, Utilisateur
 from app.services import ocr_service, storage
+from app.services.recherche import texte_index
 
 logger = logging.getLogger("ged_enspd.ocr_worker")
 

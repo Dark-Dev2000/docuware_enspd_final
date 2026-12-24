@@ -32,6 +32,10 @@ const FILTRES_INITIAUX = {
   niveau: '',
   id_type: '',
   annee: '',
+  // M8 (revue 2026-12-24) : filtres auteur + dates (API + UI)
+  auteur: '',
+  date_debut: '',
+  date_fin: '',
 };
 
 export default function Recherche() {
@@ -81,6 +85,9 @@ export default function Recherche() {
       niveau: filtres.niveau || null,
       id_type: filtres.id_type || null,
       annee: filtres.annee || null,
+      auteur: filtres.auteur || null,
+      date_debut: filtres.date_debut || null,
+      date_fin: filtres.date_fin || null,
     })
       .then((reponse) => {
         if (!annule) setDonnees(reponse);
@@ -343,6 +350,39 @@ export default function Recherche() {
               <option value="PERTINENCE">Pertinence</option>
               <option value="DATE">Date (plus récents)</option>
             </select>
+          </div>
+
+          {/* M8 (revue 2026-12-24) : filtres auteur + dates de dépôt */}
+          <div>
+            <label className="etiquette" htmlFor="filtre-auteur">Auteur</label>
+            <input
+              id="filtre-auteur"
+              type="text"
+              className="champ"
+              value={filtres.auteur}
+              onChange={(evenement) => majFiltre('auteur', evenement.target.value)}
+              placeholder="Matricule, nom ou prénom"
+            />
+          </div>
+          <div>
+            <label className="etiquette" htmlFor="filtre-date-debut">Déposé depuis le</label>
+            <input
+              id="filtre-date-debut"
+              type="date"
+              className="champ"
+              value={filtres.date_debut}
+              onChange={(evenement) => majFiltre('date_debut', evenement.target.value)}
+            />
+          </div>
+          <div>
+            <label className="etiquette" htmlFor="filtre-date-fin">Déposé jusqu'au</label>
+            <input
+              id="filtre-date-fin"
+              type="date"
+              className="champ"
+              value={filtres.date_fin}
+              onChange={(evenement) => majFiltre('date_fin', evenement.target.value)}
+            />
           </div>
         </div>
       </form>

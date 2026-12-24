@@ -266,14 +266,26 @@ async def test_f_ajout_version(client, creer_compte, creer_staff):
         assert journal[0][0]["id_document"] == id_doc
         assert journal[0][0]["numero_version"] == 2
 
-        # search_vector REECRIT au moment de l'ajout de version (egal au to_tsvector attendu)
+        # search_vector REECRIT au moment de l'ajout de version — formule M8
+        # (revue 2026-12-24) : texte_index = titre || description || CODE MODULE,
+        # normalisé SANS accents (même fonction que le dépôt et la requête).
+        from app.services.recherche import texte_index
+
+        ligne = (await session.execute(
+            text(
+                "SELECT d.titre, d.description, m.code AS code_module "
+                "FROM document d JOIN module m ON m.id = d.id_module "
+                "WHERE d.id = :id_document"
+            ),
+            {"id_document": id_doc},
+        )).one()
+        attendu = texte_index(ligne.titre, ligne.description, ligne.code_module, None)
         aligne = (await session.execute(
             text(
-                "SELECT search_vector::text = "
-                "to_tsvector('french', :titre || ' ' || coalesce(:description, ''))::text "
+                "SELECT search_vector::text = to_tsvector('french', :attendu)::text "
                 "FROM document WHERE id = :id_document"
             ),
-            {"titre": doc["titre"], "description": None, "id_document": id_doc},
+            {"attendu": attendu, "id_document": id_doc},
         )).scalar_one()
         assert aligne is True
 

@@ -18,7 +18,7 @@ l'explorateur exclut ARCHIVE de TOUS les compteurs, la recherche l'exclut deja p
 """
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Literal, NamedTuple
 from urllib.parse import quote
@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import charger_perimetres_en_mandat, get_current_user, get_db, require_role
 from app.api.routers.moderation import couvre_document
 from app.core.errors import ErreurAPI
+from app.services.recherche import requete_prefixe, texte_index
 from app.models.academic import Axe, Departement, Filiere, Module, Promotion
 from app.models.audit import JournalActivite
 from app.models.document import (
@@ -440,10 +441,14 @@ async def _ecrire_search_vector(
     """Indexation plein texte AU DEPOT (extension de contrat validee par l'Architecte,
     Jalon 3) : les documents IMPORT/CREATION sans OCR doivent etre trouvables par
     GET /documents/search. Le worker OCR conserve son comportement : il ecrase ensuite
-    avec titre || description || texte_ocr quand l'OCR termine."""
-    texte = " ".join(
-        morceau for morceau in (document.titre, document.description, texte_ocr) if morceau
+    avec titre || description || code module || texte_ocr quand l'OCR termine.
+    M8 (revue 2026-12-24) : texte SANS accents (normalisation NFKD — l'extension
+    unaccent n'existe pas dans l'installation portable) + CODE DU MODULE indexé
+    (recherche « GL-BDA ») — cf. app/services/recherche.py."""
+    code_module = await db.scalar(
+        sa.select(Module.code).where(Module.id == document.id_module)
     )
+    texte = texte_index(document.titre, document.description, code_module, texte_ocr)
     await db.execute(
         sa.update(Document)
         .where(Document.id == document.id)
@@ -845,6 +850,9 @@ async def rechercher_documents(
     annee: str | None = Query(None, description="Annee academique exacte (ex. 2025-2026)"),
     include_archived: bool = Query(False, description="true : inclure aussi les documents ARCHIVE"),
     tri: Literal["PERTINENCE", "DATE"] = Query("PERTINENCE", description="PERTINENCE : ts_rank DESC ; DATE : date_creation DESC"),
+    auteur: str | None = Query(None, max_length=100, description="M8 : filtre auteur — matricule, nom ou prenom (ILIKE)"),
+    date_debut: date | None = Query(None, description="M8 : documents deposés à partir de ce jour (inclus)"),
+    date_fin: date | None = Query(None, description="M8 : documents deposés jusqu'à ce jour (inclus)"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     utilisateur_courant: Utilisateur = Depends(get_current_user),
@@ -854,13 +862,26 @@ async def rechercher_documents(
     # sinon "search" est mange par le convertisseur int et renvoie 422.
     derivation = _derivation_referentiels()
     version_courante = sa.orm.aliased(VersionDocument)
+    auteur_ref = sa.orm.aliased(Utilisateur)  # M8 : filtre auteur (matricule/nom/prenom)
 
     def _joins(requete):
-        return derivation.joins(requete).outerjoin(
-            version_courante, Document.id_version_courante == version_courante.id
+        return (
+            derivation.joins(requete)
+            .outerjoin(
+                version_courante, Document.id_version_courante == version_courante.id
+            )
+            .outerjoin(auteur_ref, Document.id_auteur == auteur_ref.id)
         )
 
-    requete_ts = sa.func.websearch_to_tsquery("french", q)
+    # M8 (revue 2026-12-24) : requête PAR PRÉFIXE sur tokens nettoyés (et sans accents,
+    # même normalisation que l'écriture de l'index) — « resea » trouve « Réseaux ».
+    # Saisie sans token exploitable (ex. « !!! ») : repli websearch_to_tsquery.
+    corps_requete = requete_prefixe(q)
+    requete_ts = (
+        sa.func.to_tsquery("french", corps_requete)
+        if corps_requete
+        else sa.func.websearch_to_tsquery("french", q)
+    )
     rang = sa.func.ts_rank(Document.search_vector, requete_ts).label("rang")
     # texte couvert par search_vector : titre || description || texte_ocr (version courante)
     texte_document = sa.func.concat(
@@ -887,6 +908,23 @@ async def rechercher_documents(
         conditions.append(Document.id_type == id_type)
     if annee:
         conditions.append(Document.annee_academique == annee)
+    # M8 : filtres auteur + dates (arbitrage « API + UI »)
+    if auteur:
+        motif = f"%{auteur.lower()}%"
+        conditions.append(
+            sa.or_(
+                sa.func.lower(auteur_ref.matricule).like(motif),
+                sa.func.lower(auteur_ref.nom).like(motif),
+                sa.func.lower(auteur_ref.prenom).like(motif),
+            )
+        )
+    if date_debut is not None:
+        conditions.append(Document.date_creation >= datetime.combine(date_debut, time.min))
+    if date_fin is not None:
+        conditions.append(
+            Document.date_creation
+            < datetime.combine(date_fin + timedelta(days=1), time.min)
+        )
 
     condition_globale = sa.and_(*conditions)
 

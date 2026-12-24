@@ -56,7 +56,9 @@ export default function AppLayout() {
             </div>
             <div className="hidden md:block">
               <p className="text-sm font-semibold text-slate-800">Espace documentaire</p>
-              <p className="text-xs text-slate-500">Jalon 4 — Admin, Alertes &amp; Finitions</p>
+              <p className="text-xs text-slate-500">
+                École Nationale Supérieure Polytechnique de Douala — Université de Douala
+              </p>
             </div>
             {utilisateur ? (
               <div className="flex items-center gap-3">

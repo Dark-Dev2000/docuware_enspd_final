@@ -76,6 +76,53 @@ def _erreur_type_non_autorise(message: str, details: dict) -> ErreurAPI:
     return ErreurAPI(status_code=415, code="TYPE_NON_AUTORISE", message=message, details=details)
 
 
+# En-têtes d'EXECUTABLES jamais legitimes pour les formats de la GED (revue 2026-12-24) :
+# PE/Windows (MZ), ELF/Linux, Mach-O (4 variantes), Java class.
+ENTETES_EXECUTABLES: tuple[bytes, ...] = (
+    b"MZ",
+    b"\x7fELF",
+    b"\xfe\xed\xfa\xce",
+    b"\xfe\xed\xfa\xcf",
+    b"\xcf\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe",
+)
+
+# Formats OOXML qui DOIVENT etre une archive ZIP structurée ([Content_Types].xml)
+EXTENSIONS_OOXML = frozenset({"docx", "pptx", "xlsx"})
+
+
+def _verifier_contenu_fichier(chemin: Path, extension: str) -> None:
+    """Revue 2026-12-24 (mineur « ZIP contenant un .exe, renommé .docx ») : contrôle du
+    CONTENU au-delà du MIME déclaré — certains libmagic (image Docker slim) voient le
+    ZIP déguisé comme application/zip, toléré pour les OOXML :
+    - tout en-tête d'exécutable (PE/ELF/Mach-O) est refusé 415, quel que soit le format ;
+    - docx/pptx/xlsx doivent contenir [Content_Types].xml (structure OOXML valide)."""
+    with chemin.open("rb") as fichier:
+        entete = fichier.read(8)
+    for marqueur in ENTETES_EXECUTABLES:
+        if entete.startswith(marqueur):
+            raise _erreur_type_non_autorise(
+                "Le contenu du fichier ressemble a un executable : depot refuse.",
+                {"extension_declaree": extension},
+            )
+    if extension in EXTENSIONS_OOXML:
+        import zipfile
+
+        try:
+            with zipfile.ZipFile(chemin) as archive:
+                if "[Content_Types].xml" not in archive.namelist():
+                    raise _erreur_type_non_autorise(
+                        "Le fichier n'est pas un document Office valide (structure OOXML "
+                        "absente) : depot refuse.",
+                        {"extension_declaree": extension},
+                    )
+        except zipfile.BadZipFile as erreur:
+            raise _erreur_type_non_autorise(
+                "Le fichier declare comme document Office n'est pas une archive valide.",
+                {"extension_declaree": extension},
+            ) from erreur
+
+
 async def depot_streamant(fichier, extension: str) -> DepotFichier:
     """Ecrit un fichier envoye par le client en le lisant par chunks.
 
@@ -109,6 +156,8 @@ async def depot_streamant(fichier, extension: str) -> DepotFichier:
                 "Le type reel du fichier ne correspond pas a son extension declaree.",
                 {"extension_declaree": extension, "mime_detecte": mime, "mimes_attendus": list(mimes_acceptes)},
             )
+        # revue 2026-12-24 : contrôle du CONTENU (exécutables déguisés, OOXML valide)
+        _verifier_contenu_fichier(destination, extension)
     except BaseException:
         destination.unlink(missing_ok=True)  # jamais de fichier partiel orphelin
         raise

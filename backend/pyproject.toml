@@ -18,8 +18,10 @@ dependencies = [
     "python-magic>=0.4.27",
     # multipart/form-data des depots (POST /documents, POST /ocr/scan)
     "python-multipart>=0.0.9",
-    # Creation directe : Markdown/HTML -> PDF A4 cote serveur (xhtml2pdf = pur Python)
-    "xhtml2pdf>=0.2.16",
+    # Creation directe : Markdown/HTML -> PDF A4 cote serveur (xhtml2pdf = pur Python).
+    # >= 0.2.29 OBLIGATOIRE (revue 2026-12-24) : 0.2.16 atteignait le reseau interne ;
+    # 0.2.29 ajoute la politique de ressources (+ sanitizer app-side en defense en profondeur).
+    "xhtml2pdf>=0.2.29",
     "markdown>=3.6",
     "httpx>=0.27",
     "greenlet>=3.0",

@@ -58,6 +58,12 @@ export function libelleErreur(erreur) {
       if (code === 'DOMAINE_NON_INSTITUTIONNEL') {
         return "L'inscription enseignant exige une adresse e-mail institutionnelle (ex. prenom.nom@enspd-udo.cm).";
       }
+      // M9 (revue 2026-12-24) : module <-> axe <-> promotion incohérents au dépôt/scan
+      if (code === 'COHERENCE_REFERENTIEL') {
+        return messageBack && messageBack.length <= 300
+          ? messageBack
+          : 'Le module, l\'axe et la promotion choisis ne sont pas cohérents entre eux.';
+      }
       // 422 de GET /documents/search (q manquant ou trop long) : details = [{champ: "q", ...}]
       if (
         Array.isArray(erreur?.details) &&

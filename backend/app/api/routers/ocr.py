@@ -73,6 +73,14 @@ async def lancer_scan_ocr(
             message=f"{MAX_IMAGES_PAR_SCAN} images maximum par scan.",
             details=[{"champ": "images", "message": f"maximum {MAX_IMAGES_PAR_SCAN}", "recu": len(images)}],
         )
+    # M9 (revue 2026-12-24) : garde titre non vide (le min_length du Form s'applique
+    # au titre BRUT — «     » créait un document au titre vide après strip).
+    if not (titre or "").strip():
+        raise ErreurAPI(
+            status_code=422, code="VALIDATION_ERROR",
+            message="Le titre ne peut pas etre vide ou compose d'espaces uniquement.",
+            details=[{"champ": "titre", "message": "1 a 255 caracteres non blancs."}],
+        )
 
     await _verifier_referentiels(
         db,

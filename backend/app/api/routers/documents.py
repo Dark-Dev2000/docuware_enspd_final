@@ -102,7 +102,13 @@ def _badge_source(role: RoleUtilisateur) -> BadgeSource:
 async def _verifier_referentiels(
     db: AsyncSession, *, id_type: int, id_module: int, id_promotion: int, id_axe: int | None
 ) -> tuple[TypeDocument, Module, Promotion, Axe | None]:
-    """404 INTROUVABLE si un identifiant de referentiel est inconnu."""
+    """404 INTROUVABLE si un identifiant de referentiel est inconnu.
+    M9 (revue 2026-12-24) : COHÉRENCE RÉFÉRENTIELLE (422 COHERENCE_REFERENTIEL, partagé
+    par le dépôt, la création directe et le scan OCR) :
+    - le module doit être celui de l'axe déclaré (ex. module GL-BDA refusé avec l'axe
+      Génie Civil) — si le module est rattaché à une filière, elle doit porter l'axe ;
+    - la promotion doit être au moins au NIVEAU DE DIVISION de l'axe (un axe divisé
+      dès la N3 ne peut pas porter une promotion N1)."""
     type_doc = await db.get(TypeDocument, id_type)
     if type_doc is None:
         raise ErreurAPI(
@@ -128,6 +134,29 @@ async def _verifier_referentiels(
             raise ErreurAPI(
                 status_code=404, code="INTROUVABLE", message="L'axe indique n'existe pas.",
                 details={"champ": "id_axe", "valeur": id_axe},
+            )
+        # M9 : cohérences module <-> axe <-> promotion (422, aucune écriture)
+        if module.id_axe is not None and module.id_axe != axe.id:
+            raise ErreurAPI(
+                status_code=422,
+                code="COHERENCE_REFERENTIEL",
+                message="Le module choisi est rattaché à un autre axe que celui déclaré.",
+                details={"champ": "id_axe", "id_module": module.id, "id_axe_declare": axe.id, "id_axe_module": module.id_axe},
+            )
+        if module.id_filiere is not None and module.id_filiere != axe.id_filiere:
+            raise ErreurAPI(
+                status_code=422,
+                code="COHERENCE_REFERENTIEL",
+                message="Le module choisi appartient à une autre filière que celle de l'axe déclaré.",
+                details={"champ": "id_axe", "id_module": module.id, "id_axe_declare": axe.id, "id_filiere_module": module.id_filiere, "id_filiere_axe": axe.id_filiere},
+            )
+        if promotion.niveau < axe.niveau_debut_division:
+            raise ErreurAPI(
+                status_code=422,
+                code="COHERENCE_REFERENTIEL",
+                message=f"L'axe choisi se divise dès le niveau {axe.niveau_debut_division} : "
+                "il ne peut pas porter une promotion de niveau inférieur.",
+                details={"champ": "id_axe", "niveau_promotion": promotion.niveau, "niveau_debut_division": axe.niveau_debut_division},
             )
     return type_doc, module, promotion, axe
 
@@ -476,6 +505,15 @@ async def deposer_document(
     utilisateur_courant: Utilisateur = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DocumentDepotResponse:
+    # M9 (revue 2026-12-24) : le min_length=1 du Form s'applique au titre BRUT —
+    # «     » passait et créait un document au titre vide après strip. Garde explicite.
+    if not (titre or "").strip():
+        raise ErreurAPI(
+            status_code=422,
+            code="VALIDATION_ERROR",
+            message="Le titre ne peut pas etre vide ou compose d'espaces uniquement.",
+            details=[{"champ": "titre", "message": "1 a 255 caracteres non blancs."}],
+        )
     type_doc, module, promotion, axe = await _verifier_referentiels(
         db,
         id_type=id_type,

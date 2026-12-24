@@ -5,7 +5,7 @@ noms de champs des reponses correspondent EXACTEMENT a ceux du contrat.
 """
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.document import BadgeSource, OrigineDocument, StatutDocument, VisibiliteDocument
 from app.models.utilisateur import RoleUtilisateur
@@ -20,6 +20,16 @@ class CreationDirecteRequest(BaseModel):
     titre: str = Field(min_length=1, max_length=255, examples=["Chapitre 1 — Introduction"])
     description: str | None = None
     contenu: str = Field(min_length=1, description="Contenu Markdown ou HTML du document")
+
+    @field_validator("titre")
+    @classmethod
+    def _titre_non_vide(cls, valeur: str) -> str:
+        """M9 (revue 2026-12-24) : le min_length s'applique au titre BRUT — «     »
+        passait et créait un document au titre vide après strip côté route."""
+        propre = (valeur or "").strip()
+        if not propre:
+            raise ValueError("Le titre ne peut pas etre vide ou compose d'espaces uniquement.")
+        return propre
     id_type: int
     id_module: int
     id_promotion: int

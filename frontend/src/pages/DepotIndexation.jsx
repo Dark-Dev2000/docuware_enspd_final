@@ -24,6 +24,7 @@ import { marked } from 'marked';
 import Alerte from '../components/common/Alerte.jsx';
 import BadgeStatut from '../components/documents/BadgeStatut.jsx';
 import BarreProgression from '../components/documents/BarreProgression.jsx';
+import ChampFichier from '../components/documents/ChampFichier.jsx';
 import FormulaireIndexation, {
   VALEURS_INITIALES,
 } from '../components/documents/FormulaireIndexation.jsx';
@@ -562,14 +563,12 @@ export default function DepotIndexation() {
               <label className="etiquette" htmlFor="fichier-depot">
                 Fichier à déposer <span className="text-red-600">*</span>
               </label>
-              <input
+              <ChampFichier
                 id="fichier-depot"
                 name="fichier"
-                type="file"
                 accept={acceptFichier}
                 disabled={envoiEnCours}
                 onChange={verifierFichierSelectionne}
-                className="champ file:mr-3 file:rounded-md file:border-0 file:bg-primaire-pale file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-primaire"
               />
               <p className="mt-1 text-xs text-slate-500">
                 20 Mo maximum

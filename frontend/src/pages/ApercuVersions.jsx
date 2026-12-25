@@ -38,6 +38,7 @@ import Alerte from '../components/common/Alerte.jsx';
 import Modale from '../components/common/Modale.jsx';
 import BadgeStatut from '../components/documents/BadgeStatut.jsx';
 import BarreProgression from '../components/documents/BarreProgression.jsx';
+import ChampFichier from '../components/documents/ChampFichier.jsx';
 import FormulaireAvertissement from '../components/admin/FormulaireAvertissement.jsx';
 import useReferentiels from '../hooks/useReferentiels.js';
 import useNotifications from '../hooks/useNotifications.js';
@@ -769,14 +770,12 @@ export default function ApercuVersions() {
                 <label className="etiquette" htmlFor="fichier-version">
                   Nouveau fichier <span className="text-red-600">*</span>
                 </label>
-                <input
+                <ChampFichier
                   id="fichier-version"
                   name="fichier"
-                  type="file"
                   accept={acceptDepuisTypes(referentiels?.types_documents, doc.type?.id)}
                   disabled={envoiVersion}
                   onChange={selectionnerFichierVersion}
-                  className="champ file:mr-3 file:rounded-md file:border-0 file:bg-primaire-pale file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-primaire"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   20 Mo maximum

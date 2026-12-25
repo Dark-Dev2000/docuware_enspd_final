@@ -2,7 +2,9 @@
  *
  *   1. « Importer un fichier » : POST /documents (multipart, onUploadProgress ->
  *      barre de progression %) ;
- *   2. « Scanner (OCR) » : 1 à 10 images (capture="environment" sur mobile),
+ *   2. « Scanner (OCR) » : 1 à 10 images — caméra INTÉGRÉE getUserMedia (lot 2,
+ *      modale plein écran ScannerCam, caméra arrière, pages renumérotées) avec
+ *      repli « Choisir des fichiers » (capture="environment" sur mobile),
  *      POST /ocr/scan -> 202 TRAITEMENT_OCR -> progression pilotée par
  *      useOcrStatus (2 s puis 5 s, stop sur PRET/ECHEC, timeout 5 min) ;
  *   3. « Créer un document » : Markdown -> aperçu rendu (marked + DOMPurify),
@@ -14,7 +16,7 @@
  * doublon distincte si alerte_doublon=true, feedback de statut selon le rôle.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
@@ -25,12 +27,14 @@ import BarreProgression from '../components/documents/BarreProgression.jsx';
 import FormulaireIndexation, {
   VALEURS_INITIALES,
 } from '../components/documents/FormulaireIndexation.jsx';
+import ScannerCam from '../components/documents/ScannerCam.jsx';
 import useOcrStatus from '../hooks/useOcrStatus.js';
 import useReferentiels from '../hooks/useReferentiels.js';
 import { creer, deposer } from '../api/documents.js';
 import { scanner as apiScanner } from '../api/ocr.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { libelleErreur, erreursChamps } from '../utils/erreurs.js';
+import { diagnosticCamera, fusionnerPages } from '../utils/camera.js';
 import {
   MAX_IMAGES_SCAN,
   acceptDepuisTypes,
@@ -88,6 +92,26 @@ export default function DepotIndexation() {
   const [images, setImages] = useState([]);
   const [documentOcr, setDocumentOcr] = useState(null); // {document_id, titre}
   const ocr = useOcrStatus(documentOcr?.document_id ?? null);
+
+  // Scanner caméra intégré (lot 2) : modale getUserMedia plein écran.
+  const [scanneurOuvert, setScanneurOuvert] = useState(false);
+  // Diagnostic caméra (contexte sécurisé + getUserMedia) : stable pour la session.
+  const diagnosticCam = useMemo(
+    () =>
+      diagnosticCamera({
+        fenetre: typeof window !== 'undefined' ? window : undefined,
+        navigateur: typeof navigator !== 'undefined' ? navigator : undefined,
+      }),
+    []
+  );
+  // Object URLs des miniatures des images choisies : créés à chaque changement,
+  // révoqués au nettoyage (aucune fuite mémoire).
+  const [apercusImages, setApercusImages] = useState([]);
+  useEffect(() => {
+    const urls = images.map((fichier) => URL.createObjectURL(fichier));
+    setApercusImages(urls);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [images]);
 
   // --- onglet Créer un document ----------------------------------------------
   const [contenuMarkdown, setContenuMarkdown] = useState('');
@@ -564,25 +588,110 @@ export default function DepotIndexation() {
 
           {onglet === 'scan' ? (
             <div>
-              <label className="etiquette" htmlFor="images-scan">
+              <span className="etiquette">
                 Images à scanner <span className="text-red-600">*</span> (1 à {MAX_IMAGES_SCAN})
-              </label>
-              <input
-                id="images-scan"
-                name="images"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                multiple
-                disabled={envoiEnCours}
-                onChange={(e) => setImages(Array.from(e.target.files ?? []))}
-                className="champ file:mr-3 file:rounded-md file:border-0 file:bg-primaire-pale file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-primaire"
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                Photographiez chaque page du document papier (sur mobile, la caméra s'ouvre
-                directement). Chaque image doit faire 20 Mo maximum — MIME image/*.
-                {images.length ? ` ${images.length} image(s) sélectionnée(s).` : ''}
+              </span>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setScanneurOuvert(true)}
+                  disabled={envoiEnCours}
+                  className="btn-primaire !w-auto inline-flex items-center gap-2"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    className="h-4 w-4"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 8a2 2 0 0 1 2-2h2.2a2 2 0 0 0 1.7-.9l.6-1a1.6 1.6 0 0 1 1.4-.8h4.2a1.6 1.6 0 0 1 1.4.8l.6 1a2 2 0 0 0 1.7.9H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z" />
+                    <circle cx="12" cy="12.5" r="3.5" />
+                  </svg>
+                  Prendre des photos
+                </button>
+                <span className="text-xs text-slate-500">ou</span>
+                <label
+                  htmlFor="images-scan"
+                  className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                >
+                  Choisir des fichiers
+                </label>
+                <input
+                  id="images-scan"
+                  name="images"
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  multiple
+                  disabled={envoiEnCours}
+                  onChange={(e) => setImages(Array.from(e.target.files ?? []))}
+                  className="sr-only"
+                />
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Photographiez chaque page du document papier — la caméra s'ouvre dans
+                l'application (caméra arrière par défaut, 10 pages maximum). En repli,
+                « Choisir des fichiers » ouvre l'appareil photo du téléphone. Chaque image
+                doit faire 20 Mo maximum — MIME image/*.
+                {images.length ? ` ${images.length} image(s) prête(s) pour le scan.` : ''}
               </p>
+              {diagnosticCam !== 'OK' ? (
+                <div className="mt-3">
+                  <Alerte
+                    type="info"
+                    titre={
+                      diagnosticCam === 'HTTPS_REQUIS'
+                        ? 'Caméra disponible uniquement en HTTPS'
+                        : 'Caméra indisponible dans ce navigateur'
+                    }
+                  >
+                    {diagnosticCam === 'HTTPS_REQUIS'
+                      ? "Sur téléphone, ouvrez la GED via le lien HTTPS préparé pour la démo (harnais TLS) pour utiliser la caméra intégrée — ou utilisez « Choisir des fichiers »."
+                      : "Ce navigateur n'expose pas d'API caméra (getUserMedia) — utilisez « Choisir des fichiers »."}
+                  </Alerte>
+                </div>
+              ) : null}
+              {images.length ? (
+                <ul className="mt-3 flex flex-wrap gap-3" aria-label="Images choisies pour le scan">
+                  {images.map((fichier, index) => (
+                    <li key={`${fichier.name}-${index}`} className="relative">
+                      <img
+                        src={apercusImages[index]}
+                        alt={`Page ${index + 1}`}
+                        className="h-20 w-16 rounded-lg border border-slate-200 object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setImages(images.filter((_, j) => j !== index))}
+                        aria-label={`Retirer la page ${index + 1}`}
+                        className="absolute -right-2 -top-2 rounded-full bg-danger p-1 text-white shadow"
+                      >
+                        <svg
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                          className="h-3 w-3"
+                          aria-hidden="true"
+                        >
+                          <path d="M4.3 4.3a1 1 0 0 1 1.4 0L10 8.6l4.3-4.3a1 1 0 1 1 1.4 1.4L11.4 10l4.3 4.3a1 1 0 0 1-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 0 1-1.4-1.4L8.6 10 4.3 5.7a1 1 0 0 1 0-1.4Z" />
+                        </svg>
+                      </button>
+                      <p
+                        className="mt-1 max-w-[4rem] truncate text-[11px] font-medium text-slate-500"
+                        title={fichier.name}
+                      >
+                        {index + 1}. {fichier.name}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <ScannerCam
+                ouvert={scanneurOuvert}
+                onFermer={() => setScanneurOuvert(false)}
+                onCaptures={(captures) => setImages((precedentes) => fusionnerPages(precedentes, captures))}
+              />
             </div>
           ) : null}
 

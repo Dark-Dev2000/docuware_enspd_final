@@ -260,7 +260,7 @@ export default function Notifications() {
                         type="button"
                         onClick={() => marquerUne(notification.id)}
                         disabled={lueEnCours === notification.id || toutEnCours}
-                        className="font-semibold text-accent underline hover:text-accent/80 disabled:opacity-50"
+                        className="font-semibold text-amber-800 underline hover:text-amber-800/80 disabled:opacity-50"
                       >
                         {lueEnCours === notification.id ? 'Marquage…' : 'Marquer comme lue'}
                       </button>

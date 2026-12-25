@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="GED ENSPD">
   <!-- Icône maskable : fond PLEIN (le masque de l'OS rogne les bords) -->
   <!-- et contenu confiné dans la zone sûre centrale (~80 %). -->
-  <rect width="512" height="512" fill="#00355F"/>
+  <rect width="512" height="512" fill="#17633F"/>
   <rect x="166" y="150" width="180" height="176" rx="20" fill="#FFFFFF"/>
-  <rect x="198" y="186" width="116" height="18" rx="9" fill="#0F766E"/>
-  <rect x="198" y="222" width="88" height="18" rx="9" fill="#0F766E"/>
-  <rect x="198" y="258" width="102" height="18" rx="9" fill="#0F766E"/>
+  <rect x="198" y="186" width="116" height="18" rx="9" fill="#E9A23B"/>
+  <rect x="198" y="222" width="88" height="18" rx="9" fill="#E9A23B"/>
+  <rect x="198" y="258" width="102" height="18" rx="9" fill="#E9A23B"/>
   <rect x="190" y="368" width="132" height="16" rx="8" fill="#FFFFFF"/>
 </svg>

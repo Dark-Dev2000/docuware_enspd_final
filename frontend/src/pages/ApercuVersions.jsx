@@ -515,7 +515,7 @@ export default function ApercuVersions() {
                 title="Ouvre le lien de partage WhatsApp dans un nouvel onglet"
               >
                 <span className="flex items-center gap-2">
-                  <svg viewBox="0 0 20 20" className="h-4 w-4 text-accent" fill="currentColor" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" className="h-4 w-4 text-amber-800" fill="currentColor" aria-hidden="true">
                     <path d="M10 2a8 8 0 0 0-6.9 12L2 18l4.1-1.1A8 8 0 1 0 10 2Zm0 1.6a6.4 6.4 0 1 1-3.3 11.9l-.3-.2-2.4.7.7-2.3-.2-.3A6.4 6.4 0 0 1 10 3.6Zm-2.9 3c-.2 0-.5.1-.7.3-.3.3-.7.8-.7 1.5 0 .7.4 1.5 1.2 2.5 1 1.3 2.3 2.2 3.7 2.6.6.2 1.2.1 1.6-.2.4-.3.6-.8.7-1.1.1-.3 0-.5-.2-.6l-1.1-.6c-.2-.1-.4-.1-.6.1l-.4.5c-.1.2-.3.2-.5.1a5.4 5.4 0 0 1-2.6-2.5c-.1-.2-.1-.4.1-.6l.4-.4c.2-.2.2-.4.1-.6l-.6-1.1c-.1-.2-.3-.3-.5-.3h-.6Z" />
                   </svg>
                   Partager sur WhatsApp
@@ -572,7 +572,7 @@ export default function ApercuVersions() {
               <p className="text-sm font-semibold text-slate-700">
                 Visionneuse — version n°&nbsp;{versionVisionnee?.numero_version ?? '—'}
                 {doc.id_version_courante === versionVisionnee?.id ? (
-                  <span className="ml-2 rounded-full bg-accent-pale px-2 py-0.5 text-[10px] font-semibold text-accent">
+                  <span className="ml-2 rounded-full bg-accent-pale px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                     version courante
                   </span>
                 ) : null}
@@ -695,7 +695,7 @@ export default function ApercuVersions() {
                     <p className="text-sm font-semibold text-slate-800">
                       Version {version.numero_version}
                       {version.id === doc.id_version_courante ? (
-                        <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                        <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
                           courante
                         </span>
                       ) : null}

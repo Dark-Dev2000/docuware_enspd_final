@@ -63,7 +63,7 @@ export default function VerificationEmail() {
   }, [jetonUrl]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire px-4 py-8">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire-profond px-4 py-8">
       <div className="mb-6 flex justify-center">
         <Logo variante="clair" taille="lg" />
       </div>
@@ -172,7 +172,7 @@ export default function VerificationEmail() {
         ) : null}
       </div>
 
-      <p className="mt-5 text-xs text-white/70">
+      <p className="mt-5 text-xs text-sur-primaire/70">
         GED ENSPD — École Nationale Supérieure Polytechnique de Douala
       </p>
     </div>

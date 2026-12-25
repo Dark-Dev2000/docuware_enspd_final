@@ -268,7 +268,7 @@ export default function Connexion() {
 
   /* ------------------------------ Rendus ------------------------------ */
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire px-4 py-8">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire-profond px-4 py-8">
       <div className="mb-6 flex justify-center">
         <Logo variante="clair" taille="lg" />
       </div>
@@ -341,7 +341,7 @@ export default function Connexion() {
                     onClick={() => changerProfil(valeur)}
                     className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
                       profil === valeur
-                        ? 'border-accent bg-accent-pale text-accent'
+                        ? 'border-accent bg-accent-pale text-amber-800'
                         : 'border-slate-300 bg-white text-slate-600 hover:border-primaire'
                     }`}
                   >
@@ -375,14 +375,14 @@ export default function Connexion() {
                     <div className="mt-2 space-y-2">
                       <Link
                         to="/verification"
-                        className="inline-flex rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-clair"
+                        className="inline-flex rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-sur-accent transition hover:bg-accent-clair"
                       >
                         Aller à l'écran de vérification
                       </Link>
                       <div>
                         <button
                           type="button"
-                          className="text-xs font-semibold text-accent underline-offset-2 hover:underline"
+                          className="text-xs font-semibold text-amber-800 underline-offset-2 hover:underline"
                           onClick={renvoyerLien}
                         >
                           Renvoyer le lien de vérification
@@ -390,7 +390,7 @@ export default function Connexion() {
                         {messageRenvoi ? (
                           <p
                             role="status"
-                            className={`mt-1 text-xs ${messageRenvoi.type === 'succes' ? 'text-accent' : 'text-red-600'}`}
+                            className={`mt-1 text-xs ${messageRenvoi.type === 'succes' ? 'text-amber-800' : 'text-red-600'}`}
                           >
                             {messageRenvoi.texte}
                           </p>
@@ -431,7 +431,7 @@ export default function Connexion() {
                 <p className="text-center text-xs text-slate-500">
                   <button
                     type="button"
-                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    className="font-semibold text-amber-800 underline-offset-2 hover:underline"
                     onClick={() => changerMode('connexion')}
                   >
                     Retour à la connexion
@@ -476,7 +476,7 @@ export default function Connexion() {
                 <p className="text-center text-xs text-slate-500">
                   <button
                     type="button"
-                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    className="font-semibold text-amber-800 underline-offset-2 hover:underline"
                     onClick={() => changerMode('oubli')}
                   >
                     Mot de passe oublié ?
@@ -486,7 +486,7 @@ export default function Connexion() {
                   Pas encore de compte ?{' '}
                   <button
                     type="button"
-                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    className="font-semibold text-amber-800 underline-offset-2 hover:underline"
                     onClick={() => changerMode('inscription')}
                   >
                     Créer un compte
@@ -626,7 +626,7 @@ export default function Connexion() {
                   Déjà inscrit ?{' '}
                   <button
                     type="button"
-                    className="font-semibold text-accent underline-offset-2 hover:underline"
+                    className="font-semibold text-amber-800 underline-offset-2 hover:underline"
                     onClick={() => changerMode('connexion')}
                   >
                     Se connecter
@@ -638,7 +638,7 @@ export default function Connexion() {
         )}
       </div>
 
-      <p className="mt-5 text-center text-xs text-white/70">
+      <p className="mt-5 text-center text-xs text-sur-primaire/70">
         GED ENSPD — École Nationale Supérieure Polytechnique de Douala, Université de Douala
       </p>
     </div>

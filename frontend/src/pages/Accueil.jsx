@@ -91,7 +91,7 @@ export default function Accueil() {
           <span className="rounded-full bg-primaire-pale px-3 py-1 text-xs font-semibold text-primaire">
             {LIBELLES_ROLES[utilisateur.role] ?? utilisateur.role}
           </span>
-          <span className="rounded-full bg-accent-pale px-3 py-1 text-xs font-semibold text-accent">
+          <span className="rounded-full bg-accent-pale px-3 py-1 text-xs font-semibold text-amber-800">
             {LIBELLES_STATUTS[utilisateur.statut_compte] ?? utilisateur.statut_compte}
           </span>
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
@@ -166,11 +166,11 @@ export default function Accueil() {
             to="/depot"
             className="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent-pale px-4 py-3 transition hover:border-accent hover:shadow-sm"
           >
-            <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-accent" fill="currentColor" aria-hidden="true">
+            <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-amber-800" fill="currentColor" aria-hidden="true">
               <path d="M10 3a1.5 1.5 0 0 1 1.5 1.5V8h3.5a1.5 1.5 0 1 1 0 3h-3.5v3.5a1.5 1.5 0 1 1-3 0V11H5a1.5 1.5 0 1 1 0-3h3.5V4.5A1.5 1.5 0 0 1 10 3Z" />
             </svg>
             <span>
-              <span className="block text-sm font-semibold text-accent">Déposer un document</span>
+              <span className="block text-sm font-semibold text-amber-800">Déposer un document</span>
               <span className="text-xs text-slate-600">
                 Fichier, scan OCR ou rédaction Markdown
               </span>
@@ -195,11 +195,11 @@ export default function Accueil() {
               to="/moderation"
               className="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent-pale px-4 py-3 transition hover:border-accent hover:shadow-sm"
             >
-              <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-accent" fill="currentColor" aria-hidden="true">
+              <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-amber-800" fill="currentColor" aria-hidden="true">
                 <path d="M10 2a1 1 0 0 1 1 1v1.05A5.5 5.5 0 0 1 15.5 9.5v3l1.2 2.1a1 1 0 0 1-.87 1.5H4.17a1 1 0 0 1-.87-1.5L4.5 12.5v-3A5.5 5.5 0 0 1 9 4.05V3a1 1 0 0 1 1-1Zm-2.4 15h4.8a2.4 2.4 0 0 1-4.8 0Z" />
               </svg>
               <span>
-                <span className="block text-sm font-semibold text-accent">
+                <span className="block text-sm font-semibold text-amber-800">
                   Bannette de validation
                 </span>
                 <span className="text-xs text-slate-600">
@@ -236,11 +236,11 @@ export default function Accueil() {
               to="/admin"
               className="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent-pale px-4 py-3 transition hover:border-accent hover:shadow-sm"
             >
-              <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-accent" fill="currentColor" aria-hidden="true">
+              <svg viewBox="0 0 20 20" className="h-6 w-6 shrink-0 text-amber-800" fill="currentColor" aria-hidden="true">
                 <path d="M10 2 3 5v5c0 4 3 6.8 7 8 4-1.2 7-4 7-8V5l-7-3Zm0 2.1 5 2.1v3.9c0 3-2.1 5.2-5 6.2-2.9-1-5-3.2-5-6.2V6.2l5-2.1Z" />
               </svg>
               <span>
-                <span className="block text-sm font-semibold text-accent">Administration</span>
+                <span className="block text-sm font-semibold text-amber-800">Administration</span>
                 <span className="text-xs text-slate-600">
                   Modérateurs, quotas, requêtes, journal d'activité et suspensions
                 </span>

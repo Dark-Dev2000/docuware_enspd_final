@@ -3,7 +3,16 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { initialiserTheme } from './utils/theme.js';
 import './index.css';
+
+/* LOT 1 (refonte-ui) : le thème est déjà posé AVANT le premier affichage par le
+ * script inline de index.html (aucun flash). initialiserTheme() refait la même
+ * application (idempotent) et installe le suivi À CHAUD :
+ *   - prefers-color-scheme quand la préférence vaut « systeme » ;
+ *   - préférences modifiées depuis un autre onglet (storage event, lot 5).
+ */
+initialiserTheme(document, window.localStorage, window.matchMedia('(prefers-color-scheme: dark)'));
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

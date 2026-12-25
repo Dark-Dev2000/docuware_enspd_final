@@ -2,25 +2,213 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   LOT 1 (refonte-ui) — DESIGN SYSTEM CLAIR/SOMBRE
+   Chaque variable est un TRIPLET RGB « R G B » : Tailwind la consomme via
+   rgb(var(--x) / <alpha-value>) (voir tailwind.config.js), ce qui garde les
+   modificateurs d'opacité (/10, /30, /40…) pleinement fonctionnels.
+   [data-theme] est posé AVANT le premier affichage par le script inline de
+   index.html (aucun flash de thème incorrect).
+   ========================================================================== */
+
+:root {
+  /* ---- Palette claire imposée ---- */
+  --fond: 248 247 242;            /* #F8F7F2 papier chaud */
+  --surface: 255 255 255;         /* #FFFFFF cartes / panneaux */
+  --primaire: 23 99 63;           /* #17633F vert ENSPD (texte blanc dessus) */
+  --primaire-fonce: 15 76 47;     /* #0F4C2F */
+  --primaire-clair: 26 116 74;    /* #1A744A survol */
+  --primaire-pale: 227 240 231;   /* #E3F0E7 fonds teintés */
+  --primaire-profond: 23 99 63;   /* grandes surfaces (Sidebar, pages publiques) */
+  --accent: 233 162 59;           /* #E9A23B ambre (texte foncé dessus) */
+  --accent-clair: 240 180 94;     /* #F0B45E survol */
+  --accent-pale: 251 240 220;     /* #FBF0DC */
+  --danger: 198 40 40;            /* #C62828 rouge erreur */
+  --danger-pale: 248 227 227;     /* #F8E3E3 */
+  --sur-primaire: 255 255 255;    /* texte posé sur primaire/profond */
+  --sur-accent: 26 16 2;          /* texte foncé posé sur l'ambre */
+  --sur-danger: 255 255 255;
+  --voile: 23 32 27;              /* arrière-plan de modale */
+
+  /* ---- Rampes « papier chaud » (slate) : texte, contours, fonds ---- */
+  --slate-50: 250 249 245;
+  --slate-100: 248 247 242;       /* = fond */
+  --slate-200: 234 232 224;       /* contours discrets */
+  --slate-300: 214 211 201;       /* contours de champs */
+  --slate-400: 152 158 150;       /* placeholders, icônes muettes */
+  --slate-500: 109 119 111;       /* textes secondaires */
+  --slate-600: 77 88 81;
+  --slate-700: 54 65 58;
+  --slate-800: 23 32 27;          /* #17201B texte principal */
+  --slate-900: 16 23 19;
+  --slate-950: 10 15 12;
+
+  /* ---- Rampe danger (red) ---- */
+  --red-50: 251 236 236;
+  --red-100: 248 227 227;
+  --red-200: 245 210 210;
+  --red-300: 235 178 178;
+  --red-400: 221 138 138;
+  --red-500: 205 74 74;
+  --red-600: 198 40 40;           /* = danger */
+  --red-700: 172 33 33;
+  --red-800: 143 29 29;
+  --red-900: 120 27 27;
+
+  /* ---- Rampe accent (amber) : l'ambre vif reste réservé aux FONDS et
+     bordures ; en TEXTE on utilise amber-800 (#7C4E10, ~7:1 sur papier) ---- */
+  --amber-50: 253 247 238;
+  --amber-100: 251 240 220;
+  --amber-200: 248 232 202;
+  --amber-300: 240 203 148;
+  --amber-400: 235 178 92;
+  --amber-500: 233 162 59;        /* = accent */
+  --amber-600: 210 132 34;
+  --amber-700: 160 103 20;
+  --amber-800: 124 78 16;         /* #7C4E10 ambre lisible en texte */
+  --amber-900: 101 66 15;
+
+  /* ---- Motion (150-300 ms, transform/opacity uniquement) ---- */
+  --duree-rapide: 150ms;
+  --duree-normale: 220ms;
+  --duree-lente: 300ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  color-scheme: light;
+}
+
+[data-theme='sombre'] {
+  /* ---- Palette sombre imposée ---- */
+  --fond: 14 20 17;               /* #0E1411 */
+  --surface: 23 32 27;            /* #17201B */
+  --primaire: 95 211 154;         /* #5FD39A menthe (texte #072014 dessus) */
+  --primaire-fonce: 79 193 138;   /* survol légèrement plus sombre */
+  --primaire-clair: 122 223 163;  /* survol légèrement plus clair */
+  --primaire-pale: 21 52 39;      /* #153427 */
+  --primaire-profond: 8 28 18;    /* #081C12 vert-noir : la Sidebar et les
+     pages publiques ne deviennent PAS un plein écran menthe éblouissant */
+  --accent: 244 188 99;           /* #F4BC63 */
+  --accent-clair: 248 204 128;
+  --accent-pale: 52 42 24;        /* #342A18 */
+  --danger: 255 123 114;          /* #FF7B72 */
+  --danger-pale: 58 31 30;        /* #3A1F1E */
+  --sur-primaire: 236 241 237;    /* texte clair posé sur le vert-noir */
+  --sur-accent: 7 32 20;          /* #072014 posé sur l'ambre clair */
+  --sur-danger: 7 32 20;
+  --voile: 0 0 0;
+
+  /* ---- Rampes sombres : même usage, valeurs inversées avec soin.
+     Les paliers « texte » (500→800) s'éclaircissent, les paliers « fonds »
+     (50/100) et « contours » (200/300) s'assombrissent autour de la surface. */
+  --slate-50: 31 42 36;           /* #1F2A24 remplissage discret SUR la surface */
+  --slate-100: 14 20 17;          /* = fond */
+  --slate-200: 47 59 51;          /* #2F3B33 contours discrets */
+  --slate-300: 64 77 69;          /* #404D45 contours de champs */
+  --slate-400: 128 141 133;       /* #808D85 */
+  --slate-500: 168 181 174;       /* #A8B5AE textes secondaires */
+  --slate-600: 199 208 202;
+  --slate-700: 225 231 227;
+  --slate-800: 236 241 237;       /* #ECF1ED texte principal */
+  --slate-900: 243 246 244;
+  --slate-950: 248 250 249;
+
+  --red-50: 58 31 30;
+  --red-100: 62 34 32;
+  --red-200: 72 40 38;
+  --red-300: 99 54 50;
+  --red-400: 133 74 69;
+  --red-500: 216 101 94;
+  --red-600: 255 123 114;         /* = danger */
+  --red-700: 255 139 131;
+  --red-800: 255 156 149;
+  --red-900: 255 170 163;
+
+  --amber-50: 52 42 24;
+  --amber-100: 56 45 26;
+  --amber-200: 66 53 32;
+  --amber-300: 101 78 42;
+  --amber-400: 163 125 58;
+  --amber-500: 244 188 99;        /* = accent */
+  --amber-600: 246 196 112;
+  --amber-700: 247 205 126;
+  --amber-800: 247 212 137;       /* #F7D489 ambre lisible en texte (sombre) */
+  --amber-900: 248 219 149;
+
+  color-scheme: dark;
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
   }
   body {
     @apply bg-slate-100 text-slate-800 antialiased;
+    /* Transition douce lors du changement de thème (couleurs seulement,
+       220 ms — les micro-interactions restent transform/opacity). */
+    transition:
+      background-color var(--duree-normale) ease,
+      color var(--duree-normale) ease;
   }
   input,
   button,
   select {
     font: inherit;
   }
+  /* Titre/lien focus visible dans les deux thèmes (accessibilité). */
+  :focus-visible {
+    outline: 2px solid rgb(var(--primaire) / 0.7);
+    outline-offset: 2px;
+  }
+}
+
+/* Double garde « réduire les animations » :
+   1) préférence système prefers-reduced-motion ;
+   2) préférence applicative (localStorage « ged-reduire-animations », future
+      page /parametres du lot 5) posée en attribut AVANT le premier rendu. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-reduire-animations='true'] *,
+html[data-reduire-animations='true'] *::before,
+html[data-reduire-animations='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Entrée de page : translateY(10px) -> 0 + opacité, 300 ms, transform/opacity
+   uniquement. Posée sur <main> (clé = chemin, voir AppLayout). */
+@keyframes apparition-page {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @layer components {
+  .apparition {
+    animation: apparition-page var(--duree-lente) var(--easing-standard) both;
+  }
   .champ {
     @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800
       placeholder:text-slate-400 focus:border-primaire focus:outline-none focus:ring-2
       focus:ring-primaire/30 disabled:cursor-not-allowed disabled:bg-slate-100;
+    transition:
+      border-color var(--duree-rapide) ease,
+      box-shadow var(--duree-rapide) ease;
   }
   .champ-erreur {
     @apply border-red-400 focus:border-red-500 focus:ring-red-200;
@@ -30,15 +218,20 @@
   }
   .btn-primaire {
     @apply inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primaire px-4 py-2.5
-      text-sm font-semibold text-white transition hover:bg-primaire-clair focus:outline-none
-      focus:ring-2 focus:ring-primaire/40 disabled:cursor-not-allowed disabled:opacity-60;
+      text-sm font-semibold text-white transition duration-150 hover:bg-primaire-clair
+      focus:outline-none focus:ring-2 focus:ring-primaire/40 active:scale-[0.99]
+      disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-accent {
     @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5
-      text-sm font-semibold text-white transition hover:bg-accent-clair focus:outline-none
-      focus:ring-2 focus:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60;
+      text-sm font-semibold text-sur-accent transition duration-150 hover:bg-accent-clair
+      focus:outline-none focus:ring-2 focus:ring-accent/40 active:scale-[0.99]
+      disabled:cursor-not-allowed disabled:opacity-60;
   }
   .carte {
     @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+    transition:
+      box-shadow var(--duree-normale) ease,
+      border-color var(--duree-normale) ease;
   }
 }

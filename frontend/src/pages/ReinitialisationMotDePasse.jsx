@@ -73,7 +73,7 @@ export default function ReinitialisationMotDePasse() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire px-4 py-8">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire-profond px-4 py-8">
       <div className="mb-6 flex justify-center">
         <Logo variante="clair" taille="lg" />
       </div>
@@ -164,7 +164,7 @@ export default function ReinitialisationMotDePasse() {
             <p className="text-center text-xs text-slate-500">
               <Link
                 to="/connexion"
-                className="font-semibold text-accent underline-offset-2 hover:underline"
+                className="font-semibold text-amber-800 underline-offset-2 hover:underline"
               >
                 Retour à la connexion
               </Link>
@@ -173,7 +173,7 @@ export default function ReinitialisationMotDePasse() {
         )}
       </div>
 
-      <p className="mt-5 text-center text-xs text-white/70">
+      <p className="mt-5 text-center text-xs text-sur-primaire/70">
         GED ENSPD — École Nationale Supérieure Polytechnique de Douala, Université de Douala
       </p>
     </div>

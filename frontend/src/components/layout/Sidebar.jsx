@@ -20,7 +20,7 @@ const LIBELLES_ROLES = {
 
 const CLASSES_LIEN = ({ isActive }) =>
   `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-    isActive ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'
+    isActive ? 'bg-sur-primaire/15 text-sur-primaire' : 'text-sur-primaire/80 hover:bg-sur-primaire/10'
   }`;
 
 export default function Sidebar() {
@@ -31,7 +31,7 @@ export default function Sidebar() {
   const peutPublierAnnonce = ['ENSEIGNANT', 'MODERATEUR', 'ADMINISTRATEUR'].includes(role);
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-primaire text-white md:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-primaire-profond text-sur-primaire md:flex">
       <div className="px-5 py-6">
         <Logo variante="clair" taille="md" />
       </div>
@@ -42,7 +42,7 @@ export default function Sidebar() {
           end
           className={({ isActive }) =>
             `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-              isActive ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'
+              isActive ? 'bg-sur-primaire/15 text-sur-primaire' : 'text-sur-primaire/80 hover:bg-sur-primaire/10'
             }`
           }
         >
@@ -98,7 +98,7 @@ export default function Sidebar() {
           <span className="flex-1">Notifications</span>
           {nonLues > 0 ? (
             <span
-              className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white"
+              className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-sur-accent"
               aria-label={`${nonLues} notification${nonLues > 1 ? 's' : ''} non lue${nonLues > 1 ? 's' : ''}`}
             >
               {nonLues > 9 ? '9+' : nonLues}
@@ -116,17 +116,17 @@ export default function Sidebar() {
         ) : null}
       </nav>
 
-      <div className="border-t border-white/10 px-5 py-4">
+      <div className="border-t border-sur-primaire/10 px-5 py-4">
         {utilisateur ? (
           <>
             <p className="text-sm font-semibold">{`${utilisateur.prenom} ${utilisateur.nom}`}</p>
-            <p className="mt-0.5 text-xs text-white/70">
+            <p className="mt-0.5 text-xs text-sur-primaire/70">
               {LIBELLES_ROLES[utilisateur.role] ?? utilisateur.role} — {utilisateur.matricule}
             </p>
             <button
               type="button"
               onClick={deconnexion}
-              className="mt-3 w-full rounded-lg border border-white/25 px-3 py-2 text-xs font-semibold text-white/90 transition hover:bg-white/10"
+              className="mt-3 w-full rounded-lg border border-sur-primaire/25 px-3 py-2 text-xs font-semibold text-sur-primaire/90 transition hover:bg-sur-primaire/10"
             >
               Se déconnecter
             </button>

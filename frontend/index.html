@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#00355F" />
+    <!-- LOT 1 (refonte-ui) : mis à jour par le script inline selon le thème appliqué
+         (#F8F7F2 clair / #0E1411 sombre) — la barre du navigateur suit le thème. -->
+    <meta name="theme-color" content="#F8F7F2" />
     <meta
       name="description"
       content="GED ENSPD — Gestion Électronique des Documents de l'ENSPD (Université de Douala)."
@@ -12,6 +14,35 @@
     <link rel="apple-touch-icon" href="/icons/icon.svg" />
     <link rel="manifest" href="/manifest.json" />
     <title>GED ENSPD</title>
+    <script>
+      /* LOT 1 (refonte-ui) — thème appliqué AVANT le premier affichage :
+         aucun flash clair/sombre. localStorage « ged-theme » = clair | sombre |
+         systeme (défaut : suivre prefers-color-scheme). La préférence
+         applicative « réduire les animations » (« ged-reduire-animations »,
+         future page /parametres du lot 5) est aussi posée avant le rendu.
+         Cette logique est doublée et TESTÉE dans src/utils/theme.js (le test
+         ré-évalue ce bloc tel quel — toute modification ici doit y passer). */
+      (function () {
+        var racine = document.documentElement;
+        var theme = 'clair';
+        try {
+          var prefere = localStorage.getItem('ged-theme');
+          var systemeSombre =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (prefere === 'sombre' || (prefere !== 'clair' && systemeSombre)) {
+            theme = 'sombre';
+          }
+          if (localStorage.getItem('ged-reduire-animations') === 'true') {
+            racine.dataset.reduireAnimations = 'true';
+          }
+        } catch (e) {
+          /* stockage indisponible : thème clair, animations normales */
+        }
+        racine.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'sombre' ? '#0E1411' : '#F8F7F2');
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

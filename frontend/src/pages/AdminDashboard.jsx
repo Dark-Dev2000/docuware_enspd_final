@@ -502,7 +502,7 @@ function OngletModerateurs({ onAnnuaireRafraichi }) {
                 disabled={editionEnCours}
                 className={`flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
                   actifEdition
-                    ? 'border-accent bg-accent-pale text-accent'
+                    ? 'border-accent bg-accent-pale text-amber-800'
                     : 'border-slate-300 bg-white text-slate-500'
                 }`}
               >
@@ -920,7 +920,7 @@ function OngletRequetes() {
                 className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition disabled:opacity-50 ${
                   decision === choix
                     ? choix === 'ACCEPTEE'
-                      ? 'border-accent bg-accent-pale text-accent'
+                      ? 'border-accent bg-accent-pale text-amber-800'
                       : 'border-red-400 bg-red-50 text-red-800'
                     : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
@@ -996,7 +996,7 @@ function OngletRequetes() {
                       requete.statut === 'EN_ATTENTE'
                         ? 'bg-amber-100 text-amber-800'
                         : requete.statut === 'ACCEPTEE'
-                          ? 'bg-accent-pale text-accent'
+                          ? 'bg-accent-pale text-amber-800'
                           : 'bg-red-100 text-red-700'
                     }`}
                   >

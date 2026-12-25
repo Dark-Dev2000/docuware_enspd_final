@@ -5,7 +5,7 @@
 
 const STYLES = {
   erreur: 'border-red-300 bg-red-50 text-red-800',
-  succes: 'border-accent/40 bg-accent-pale text-accent',
+  succes: 'border-accent/40 bg-accent-pale text-amber-800',
   info: 'border-primaire/30 bg-primaire-pale text-primaire',
 };
 

@@ -1,12 +1,14 @@
 /* Layout applicatif authentifié : Sidebar PC/tablette (>= 768px) + BottomNav
  * mobile (< 768px), en-tête utilisateur et zone de contenu (Outlet).
- * Couleurs institutionnelles ENSPD : primaire #00355F, accents #0F766E.
+ * Lot 1 (refonte-ui) : palette claire/sombre (variables CSS + Tailwind) et
+ * animation d'entrée de page « .apparition » (300 ms, transform/opacity) —
+ * <main> est re-clé par chemin pour rejouer l'entrée à chaque navigation.
  * Jalon 3 : cloche « Notifications » dans le bandeau supérieur mobile avec point
  * rouge du nombre de non-lues (le badge du compteur est partagé avec la Sidebar
  * via useNotifications : UN SEUL intervalle de polling pour tout le layout).
  */
 
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar.jsx';
 import BottomNav from './BottomNav.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -43,6 +45,7 @@ function ClocheNotifications({ nonLues }) {
 export default function AppLayout() {
   const { utilisateur, deconnexion } = useAuth();
   const { nonLues } = useNotifications();
+  const location = useLocation();
 
   return (
     <div className="min-h-screen">
@@ -62,7 +65,7 @@ export default function AppLayout() {
             </div>
             {utilisateur ? (
               <div className="flex items-center gap-3">
-                <span className="hidden rounded-full bg-accent-pale px-3 py-1 text-xs font-semibold text-accent sm:inline">
+                <span className="hidden rounded-full bg-accent-pale px-3 py-1 text-xs font-semibold text-amber-800 sm:inline">
                   {LIBELLES_ROLES[utilisateur.role] ?? utilisateur.role}
                 </span>
                 <span className="text-sm font-medium text-slate-700">
@@ -80,7 +83,12 @@ export default function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10">
+        {/* clé = chemin : rejoue l'animation d'apparition à chaque page.
+            Respecte « réduire les animations » (double garde CSS). */}
+        <main
+          key={location.pathname}
+          className="apparition flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10"
+        >
           <Outlet />
         </main>
       </div>

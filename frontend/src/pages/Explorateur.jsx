@@ -434,7 +434,7 @@ export default function Explorateur() {
                     N{promotion.niveau} · {promotion.annee_academique}
                   </span>
                 </span>
-                <span className="rounded-full bg-accent-pale px-2 py-0.5 text-xs font-bold text-accent">
+                <span className="rounded-full bg-accent-pale px-2 py-0.5 text-xs font-bold text-amber-800">
                   {promotion.nb}
                 </span>
               </button>
@@ -632,7 +632,7 @@ export default function Explorateur() {
                           <span className="font-semibold text-slate-800">
                             v{version.numero_version}
                             {version.id === carteSelectionnee.id_version_courante ? (
-                              <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-white">
+                              <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-sur-accent">
                                 courante
                               </span>
                             ) : null}

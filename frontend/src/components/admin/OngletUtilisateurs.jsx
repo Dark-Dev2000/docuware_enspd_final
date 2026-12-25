@@ -262,7 +262,7 @@ export default function OngletUtilisateurs() {
                     {u.role === 'ENSEIGNANT' && u.statut_compte === 'EN_ATTENTE_VALIDATION' ? (
                       <button
                         type="button"
-                        className="rounded-lg border border-accent/40 bg-accent-pale px-2.5 py-1.5 font-semibold text-accent transition hover:bg-accent/10"
+                        className="rounded-lg border border-accent/40 bg-accent-pale px-2.5 py-1.5 font-semibold text-amber-800 transition hover:bg-accent/10"
                         disabled={activationEnCours === u.id}
                         onClick={() => validerEnseignant(u)}
                       >

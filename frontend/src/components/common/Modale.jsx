@@ -13,7 +13,7 @@ export default function Modale({ ouvert, titre, onFermer, children }) {
       aria-label={titre}
     >
       <div
-        className="absolute inset-0 bg-slate-900/50"
+        className="absolute inset-0 bg-voile/60"
         onClick={onFermer}
         aria-hidden="true"
       />

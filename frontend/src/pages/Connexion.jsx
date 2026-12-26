@@ -108,7 +108,7 @@ export default function Connexion() {
     setMessageOubli(null);
     const adresse = emailOubli.trim().toLowerCase();
     if (!adresse || !REGEX_EMAIL.test(adresse)) {
-      setMessageOubli({ type: 'erreur', texte: "Adresse e-mail invalide (ex. prenom.nom@enspd-udo.cm)." });
+      setMessageOubli({ type: 'erreur', texte: "Adresse e-mail invalide (ex. prenom.nom@gmail.com)." });
       return;
     }
     setEnCours(true);
@@ -193,9 +193,9 @@ export default function Connexion() {
     if (erreurMatricule) champs.matricule = erreurMatricule;
 
     if (!email.trim()) {
-      champs.email = "L'adresse e-mail institutionnelle est obligatoire.";
+      champs.email = "L'adresse e-mail est obligatoire.";
     } else if (!REGEX_EMAIL.test(email.trim())) {
-      champs.email = "Adresse e-mail invalide (ex. prenom.nom@enspd-udo.cm).";
+      champs.email = "Adresse e-mail invalide (ex. prenom.nom@gmail.com).";
     }
     if (!nom.trim()) champs.nom = 'Le nom est obligatoire.';
     if (!prenom.trim()) champs.prenom = 'Le prénom est obligatoire.';
@@ -240,7 +240,7 @@ export default function Connexion() {
       setSuccesInscription({
         role: utilisateurCree?.role ?? profil,
         message:
-          'Compte créé avec succès. Un e-mail de vérification vous a été envoyé : ouvrez le lien reçu pour activer votre compte (en dev, consultez Mailpit http://localhost:8025 ou les logs backend).',
+          'Compte créé avec succès. Un e-mail de vérification vous a été envoyé : ouvrez le lien reçu pour activer votre compte (en local sans SMTP configuré, le lien complet s\'affiche dans les logs du backend — logs/uvicorn.log avec lancer_local.sh).',
       });
     } catch (erreur) {
       // Erreur uniforme {status, code, message, details} déjà normalisée par client.js
@@ -413,7 +413,7 @@ export default function Connexion() {
                 ) : null}
                 <div>
                   <label className="etiquette" htmlFor="email-oubli">
-                    E-mail institutionnel
+                    Adresse e-mail
                   </label>
                   <input
                     id="email-oubli"
@@ -421,7 +421,7 @@ export default function Connexion() {
                     className="champ"
                     value={emailOubli}
                     onChange={(e) => setEmailOubli(e.target.value)}
-                    placeholder="prenom.nom@enspd-udo.cm"
+                    placeholder="prenom.nom@gmail.com"
                     autoComplete="email"
                   />
                 </div>
@@ -516,7 +516,7 @@ export default function Connexion() {
                 </div>
                 <div>
                   <label className="etiquette" htmlFor="email-inscription">
-                    E-mail institutionnel
+                    Adresse e-mail
                   </label>
                   <input
                     id="email-inscription"
@@ -524,7 +524,7 @@ export default function Connexion() {
                     className={champClasse('email')}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="prenom.nom@enspd-udo.cm"
+                    placeholder="prenom.nom@gmail.com"
                     autoComplete="email"
                   />
                   <ChampErreur nomChamp="email" />

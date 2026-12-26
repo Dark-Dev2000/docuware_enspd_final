@@ -133,9 +133,11 @@ describe("validation d'un compte enseignant (C4)", () => {
     ).toContain("en attente de validation par l'administration");
   });
 
-  it('422 DOMAINE_NON_INSTITUTIONNEL -> libellé dédié (inscription Gmail refusée)', () => {
+  it('422 DOMAINE_NON_INSTITUTIONNEL (code historique) : restriction supprimée, repli générique', () => {
+    // Reforme 2026-12-26 : le backend ne produit plus ce code (toute adresse e-mail
+    // normale est acceptée) — s'il apparaissait, le libellé 422 générique s'applique.
     expect(
       libelleErreur({ status: 422, code: 'DOMAINE_NON_INSTITUTIONNEL', message: '', details: {} })
-    ).toContain("adresse e-mail institutionnelle");
+    ).toContain('Formulaire invalide');
   });
 });

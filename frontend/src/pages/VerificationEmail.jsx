@@ -1,4 +1,4 @@
-/* Écran de vérification de l'e-mail institutionnel.
+/* Écran de vérification de l'adresse e-mail.
  *
  * Le backend envoie un lien du type
  *   {EMAIL_VERIFY_BASE_URL}?token=<jeton>   (défaut back : http://localhost:5173/verification)
@@ -71,7 +71,7 @@ export default function VerificationEmail() {
       <div className="carte w-full max-w-md p-5 sm:p-7">
         <h1 className="text-lg font-bold text-slate-800">Vérification de votre e-mail</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Ce lien confirme votre adresse e-mail institutionnelle et active votre compte.
+          Ce lien confirme votre adresse e-mail et active votre compte.
         </p>
 
         {statut === 'en_cours' || enCours ? (
@@ -129,8 +129,9 @@ export default function VerificationEmail() {
               </button>
             </form>
             <p className="text-xs text-slate-500">
-              Vous pouvez aussi rouvrir le dernier lien reçu par e-mail (en dev : Mailpit,
-              http://localhost:8025). Le lien est valable 48 heures.
+              Vous pouvez aussi rouvrir le dernier lien reçu par e-mail (en local sans
+              SMTP : le lien complet figure dans les logs du backend). Le lien est
+              valable 48 heures.
             </p>
           </div>
         ) : null}

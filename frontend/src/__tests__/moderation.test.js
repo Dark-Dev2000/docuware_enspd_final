@@ -103,10 +103,20 @@ describe('libellés des erreurs Jalon 3 (format uniforme {status, code, message,
     ).toBe('Saisissez un terme de recherche (1 à 200 caractères).');
   });
 
-  it('409 autre code : repli Jalon 1 (inscription)', () => {
+  it('409 MATRICULE_DEJA_UTILISE : message dédié au matricule (reforme 2026-12-26)', () => {
     expect(
       libelleErreur({ status: 409, code: 'MATRICULE_DEJA_UTILISE', message: '…', details: {} })
-    ).toBe('Ce matricule ou cet e-mail est déjà utilisé.');
+    ).toBe(
+      'Ce matricule est déjà utilisé par un compte existant et vérifié — connectez-vous directement ou utilisez « Mot de passe oublié ».'
+    );
+  });
+
+  it('409 EMAIL_DEJA_UTILISE : message dédié à l\'e-mail (fin du message fusionné)', () => {
+    expect(
+      libelleErreur({ status: 409, code: 'EMAIL_DEJA_UTILISE', message: '…', details: {} })
+    ).toBe(
+      'Cette adresse e-mail est déjà utilisée par un compte existant et vérifié — connectez-vous directement ou utilisez « Mot de passe oublié ».'
+    );
   });
 
   it('403 ACCES_REFUSE (RBAC queue/decision hors rôle) : accès refusé', () => {

@@ -184,7 +184,7 @@ export default function Parametres() {
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">E-mail institutionnel</dt>
+                <dt className="text-slate-500">Adresse e-mail</dt>
                 <dd className="font-medium text-slate-800">{utilisateur.email}</dd>
               </div>
             </dl>

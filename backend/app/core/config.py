@@ -25,22 +25,22 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    # ---- SMTP (verification e-mail institutionnel) ----
-    smtp_host: str = "localhost"  # dev : Mailpit du docker-compose
+    # ---- SMTP (verification e-mail) ----
+    # Local sans Docker : lien console (DEV_LOG_VERIFICATION_LINK=true) OU SMTP réel —
+    # ex. Gmail : SMTP_HOST=smtp.gmail.com SMTP_PORT=465 SMTP_SSL=true
+    #             SMTP_USER=vous@gmail.com SMTP_PASSWORD=mot-dapplication-16-caracteres
+    smtp_host: str = "localhost"
     smtp_port: int = 1025
+    # SMTP_SSL=true : connexion TLS des le depart (port 465, Gmail/Outlook) ;
+    # SMTP_STARTTLS=true : TLS apres EHLO (port 587) ; les deux faux : SMTP en clair (Mailpit).
+    smtp_ssl: bool = False
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_starttls: bool = False
-    smtp_from: str = "no-reply@enspd-udo.cm"
+    smtp_from: str = "no-reply@ged-enspd.local"
     email_verify_base_url: str = "http://localhost:5173/verification"
     # M5c (revue 2026-12-24) : page front du mot de passe oublié (jeton en query ?token=)
     email_reset_base_url: str = "http://localhost:5173/reinitialisation"
-
-    # ---- C4 (revue 2026-12-24, arbitre « les deux ») ----
-    # Domaines e-mail INSTITUTIONNELS autorisés pour l'inscription du profil ENSEIGNANT
-    # (séparés par virgules ; vide = contrôle désactivé). Les ETUDIANTS ne sont pas
-    # filtrés (adresses perso tolérées au Jalon 1, contrôlées par la vérification e-mail).
-    domaines_institutionnels: str = "enspd-udo.cm,udo.cm"
 
     # ---- Comportement dev ----
     # true  : le backend N'appelle PAS le SMTP et logue le lien de verification complet dans stdout
@@ -64,11 +64,6 @@ class Settings(BaseSettings):
     @property
     def origines_cors(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
-
-    @property
-    def liste_domaines_institutionnels(self) -> list[str]:
-        """C4 : domaines e-mail institutionnels autorisés pour l'inscription ENSEIGNANT."""
-        return [d.strip().lower() for d in self.domaines_institutionnels.split(",") if d.strip()]
 
 
 @lru_cache

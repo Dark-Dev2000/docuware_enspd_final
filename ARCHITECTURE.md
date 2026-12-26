@@ -89,9 +89,10 @@ ged-enspd/
   * `ETUDIANT` : `^[0-9]{2}G[0-9]{5}$` (ex. `24G00333`, `22G20075`).
   * `ENSEIGNANT` (ancien SIGIPES/ANTILOPE) : `^[A-Z][0-9]{6}$` (ex. `G133656`).
   * `ENSEIGNANT` (AIGLES, réforme MINFOPRA 2025) : `^1[0-9]{6}$`.
-* **Sécurité :** vérification obligatoire par **e-mail institutionnel** (`email_verifie = true`) avant l'activation du compte pour bloquer toute usurpation de matricule lors de la première inscription.
-* **Revue 2026-12-24 (C4, arbitrée « les deux ») :** le profil `ENSEIGNANT` exige en plus un domaine e-mail INSTITUTIONNEL (`DOMAINES_INSTITUTIONNELS`, défaut `enspd-udo.cm,udo.cm` — un matricule inventé + Gmail est refusé `422 DOMAINE_NON_INSTITUTIONNEL`) ET une validation MANUELLE de l'administration : après vérification de son e-mail, le compte reste `EN_ATTENTE_VALIDATION` (login/API 403 `COMPTE_EN_VALIDATION`) jusqu'à `POST /api/admin/utilisateurs/{id}/activer-enseignant`. Les `ETUDIANT` passent directement `ACTIF`.
-* **Revue 2026-12-24 (M5a) :** un compte encore `EN_ATTENTE_EMAIL` (jamais vérifié) ne bloque pas le matricule de son vrai propriétaire — la réinscription remplace le compte en attente ; un compte VÉRIFIÉ reste protégé (`409 MATRICULE_DEJA_UTILISE`).
+* **Sécurité :** vérification obligatoire par **e-mail** (`email_verifie = true`) avant l'activation du compte pour bloquer toute usurpation de matricule lors de la première inscription.
+* **Reforme 2026-12-26 (demande du propriétaire) :** la restriction de domaine e-mail INSTITUTIONNEL (`DOMAINES_INSTITUTIONNELS`) est SUPPRIMÉE — toute adresse e-mail normale (Gmail, Yahoo…) est acceptée pour tous les profils ; le code `422 DOMAINE_NON_INSTITUTIONNEL` n'est plus émis. La barrière anti-usurpation d'un matricule enseignant reste la vérification e-mail + la validation MANUELLE de l'administration (voir C4 ci-dessous, toujours en vigueur).
+* **Revue 2026-12-24 (C4, arbitrée « les deux ») :** validation MANUELLE de l'administration pour le profil `ENSEIGNANT` : après vérification de son e-mail, le compte reste `EN_ATTENTE_VALIDATION` (login/API 403 `COMPTE_EN_VALIDATION`) jusqu'à `POST /api/admin/utilisateurs/{id}/activer-enseignant`. Les `ETUDIANT` passent directement `ACTIF`.
+* **Revue 2026-12-24 (M5a) :** un compte encore `EN_ATTENTE_EMAIL` (jamais vérifié) ne bloque pas le matricule de son vrai propriétaire — la réinscription remplace le compte en attente ; un compte VÉRIFIÉ reste protégé (`409 MATRICULE_DEJA_UTILISE`). Reforme 2026-12-26 : la même protection s'applique à l'EMAIL — un compte jamais vérifié qui squatte une adresse est remplacé par la réinscription (autre matricule + même e-mail -> 201, fin des 409 répétés « matricule ou e-mail déjà utilisé ») ; un e-mail d'un compte VÉRIFIÉ reste protégé (`409 EMAIL_DEJA_UTILISE`).
 * **Revue 2026-12-24 (M5b/M5c/M5d/M5e) :** renvoi du lien de vérification (`/auth/renvoi-verif`), mot de passe oublié (`/auth/mot-de-passe-oublie` + `/auth/reinitialisation-mot-de-passe`, jeton 30 min, sessions invalidées), anti-bruteforce (10 échecs/15 min -> `429 TROP_DE_TENTATIVES`), rotation du refresh token par `jti`.
 
 ### 4.2 Rôles & workflow de validation différencié
@@ -134,7 +135,7 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 
 | Domaine | Méthode & Chemin | Accès | Comportement attendu |
 | --- | --- | --- | --- |
-| **Auth** | `POST /auth/register` | Public | Détecte `ETUDIANT` / `ENSEIGNANT` via regex matricule ; ENSEIGNANT exige un domaine e-mail institutionnel (`422 DOMAINE_NON_INSTITUTIONNEL`, revue C4) ; un compte JAMAIS vérifié ne squatte plus le matricule (réinscription = remplacement, revue M5a) |
+| **Auth** | `POST /auth/register` | Public | Détecte `ETUDIANT` / `ENSEIGNANT` via regex matricule ; toute adresse e-mail normale est acceptée (reforme 2026-12-26, restriction institutionnelle supprimée) ; un compte JAMAIS vérifié ne squatte plus le matricule NI l'e-mail (réinscription = remplacement, M5a + reforme 2026-12-26) |
 | **Auth** | `POST /auth/verify-email` | Public | Active le compte (`email_verifie = true`) ; un ENSEIGNANT passe en `EN_ATTENTE_VALIDATION` (revue C4) et reste 403 au login jusqu'à l'activation admin |
 | **Auth** | `POST /auth/renvoi-verif` | Public | Revue M5b : renvoi du lien de vérification d'un compte en attente (`{matricule}`) — réponse TOUJOURS générique (pas d'énumération) |
 | **Auth** | `POST /auth/mot-de-passe-oublie` | Public | Revue M5c : demande de réinitialisation (`{email}`) — jeton 30 min par e-mail, réponse générique ; compte SUSPENDU : aucun jeton |

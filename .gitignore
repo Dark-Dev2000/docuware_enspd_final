@@ -13,6 +13,8 @@ dist/
 backend/storage/
 # Docker
 docker-compose.override.yml
+# Lancement local (lancer_local.sh) : journaux uvicorn/worker/vite — jamais versionnés
+logs/
 # IDE / OS
 .idea/
 .vscode/

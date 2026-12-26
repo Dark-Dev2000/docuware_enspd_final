@@ -76,27 +76,41 @@ def test_m7_test_db_url_pointe_vers_service_db(compose: str) -> None:
     )
 
 
-# ------------------------------------------- M7b .env.example aligne sur compose
-def test_m7b_env_example_dev_log_desactive_mailpit_recoit() -> None:
+# ------------------------- Reforme 2026-12-26 : .env.example LOCAL-FIRST
+def test_reforme_env_example_lien_console_local() -> None:
     texte = ENV_EXEMPLE.read_text(encoding="utf-8")
     valeur = re.search(r"^DEV_LOG_VERIFICATION_LINK=(\S+)", texte, re.M)
     assert valeur, "DEV_LOG_VERIFICATION_LINK manquant dans .env.example"
-    assert valeur.group(1) == "false", (
-        "M7b: avec compose, DEV_LOG doit etre false — true = le backend n'appelle jamais"
-        " le SMTP et Mailpit ne recoit rien (etape 2 du parcours jury)"
+    assert valeur.group(1) == "true", (
+        "Reforme 2026-12-26 : .env.example est local-first — true = les liens de"
+        " vérification s'affichent dans stdout SANS aucun serveur de messagerie ;"
+        " le compose épingle lui-même DEV_LOG_VERIFICATION_LINK=false (Mailpit)."
     )
 
 
-def test_m7b_lien_verification_vise_port_frontend_compose(compose: str, env_exemple: str) -> None:
-    frontend = bloc_service(compose, "frontend")
-    ports = re.findall(r'-\s*"(\d+):\d+"', frontend)
-    assert ports, "port publié du frontend introuvable"
-    port_public = ports[0]
+def test_reforme_env_example_smtp_reel_documente() -> None:
+    """Le mode 2 (envoi réel Gmail/SMTP_SSL) doit rester documenté dans .env.example."""
+    texte = ENV_EXEMPLE.read_text(encoding="utf-8")
+    assert "SMTP_SSL=true" in texte and "smtp.gmail.com" in texte, (
+        "Reforme 2026-12-26 : la doc d'envoi SMTP réel (Gmail 465 SSL) a disparu"
+        " de .env.example"
+    )
+
+
+def test_reforme_lien_verification_vise_vite_local(compose: str, env_exemple: str) -> None:
+    """Reforme 2026-12-26 : le .env (local-first) vise le dev Vite :5173 ; le compose
+    épingle sa propre valeur :8080 (nginx) pour garder le parcours démo intact."""
+    backend = bloc_service(compose, "backend")
+    epingle = re.search(r"EMAIL_VERIFY_BASE_URL:\s*(\S+)", backend)
+    assert epingle and ":8080" in epingle.group(1), (
+        "le compose doit épingler EMAIL_VERIFY_BASE_URL: http://localhost:8080/verification"
+        " (le .env local-first ne le fournit plus)"
+    )
     match = re.search(r"^EMAIL_VERIFY_BASE_URL=(\S+)", env_exemple, re.M)
     assert match, "EMAIL_VERIFY_BASE_URL manquant dans .env.example"
-    assert f":{port_public}" in match.group(1), (
-        f"M7b: le lien de vérification doit viser le port compose du frontend"
-        f" (:{port_public}) — pas le :5173 du dev Vite"
+    assert ":5173" in match.group(1), (
+        "Reforme 2026-12-26 : le lien de vérification du .env local doit viser le"
+        " dev Vite (:5173)"
     )
 
 

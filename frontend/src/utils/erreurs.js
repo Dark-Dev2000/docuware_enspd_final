@@ -54,10 +54,8 @@ export function libelleErreur(erreur) {
       if (code === 'MATRICULE_INVALIDE') {
         return `Matricule invalide — vérifiez le format. ${EXEMPLES}`;
       }
-      // C4 (revue 2026-12-24) : inscription enseignant exige un e-mail institutionnel
-      if (code === 'DOMAINE_NON_INSTITUTIONNEL') {
-        return "L'inscription enseignant exige une adresse e-mail institutionnelle (ex. prenom.nom@enspd-udo.cm).";
-      }
+      // Reforme 2026-12-26 : restriction de domaine institutionnel supprimée
+      // (toute adresse e-mail normale est acceptée pour tous les profils).
       // M9 (revue 2026-12-24) : module <-> axe <-> promotion incohérents au dépôt/scan
       if (code === 'COHERENCE_REFERENTIEL') {
         return messageBack && messageBack.length <= 300
@@ -113,14 +111,24 @@ export function libelleErreur(erreur) {
       if (code === 'DOUBLON_VERSION') {
         return 'Ce fichier est déjà la version actuelle de ce document.';
       }
-      return 'Ce matricule ou cet e-mail est déjà utilisé.';
+      // Reforme 2026-12-26 : messages DISTINCTS par champ en conflit — le message
+      // fusionné « Ce matricule ou cet e-mail est déjà utilisé » faisait croire à un
+      // problème de matricule alors que c'était l'e-mail déjà inscrit (compte jamais
+      // vérifié qui squattait l'adresse).
+      if (code === 'MATRICULE_DEJA_UTILISE') {
+        return 'Ce matricule est déjà utilisé par un compte existant et vérifié — connectez-vous directement ou utilisez « Mot de passe oublié ».';
+      }
+      if (code === 'EMAIL_DEJA_UTILISE') {
+        return 'Cette adresse e-mail est déjà utilisée par un compte existant et vérifié — connectez-vous directement ou utilisez « Mot de passe oublié ».';
+      }
+      return 'Matricule ou e-mail déjà utilisé (inscription concurrente) — réessayez.';
 
     case 403:
       if (code === 'HORS_PERIMETRE') {
         return 'Document hors de votre périmètre de modération.';
       }
       if (code === 'EMAIL_NON_VERIFIE') {
-        return "Votre e-mail n'a pas encore été vérifié — consultez votre boîte de réception (ou Mailpit en dev).";
+        return "Votre e-mail n'a pas encore été vérifié — consultez votre boîte de réception (en local sans SMTP : le lien figure dans les logs du backend).";
       }
       if (code === 'COMPTE_SUSPENDU') {
         return "Votre compte est suspendu. Contactez l'administration de la plateforme.";

@@ -100,7 +100,7 @@ export default function Accueil() {
         </div>
         <dl className="mt-5 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-slate-500">E-mail institutionnel</dt>
+            <dt className="text-slate-500">Adresse e-mail</dt>
             <dd className="font-medium text-slate-800">{utilisateur.email}</dd>
           </div>
           <div>

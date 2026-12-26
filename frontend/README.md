@@ -189,7 +189,8 @@ Tout échec backend `{"code","message","details"}` est converti en objet
 | `409` / `REQUETE_EXISTANTE` | « Une requête est déjà en attente pour cette cible » |
 | `409` / `DEJA_ARCHIVEE` | « Ce document est déjà archivé » |
 | `403` / `COMPTE_SUSPENDU` (login) | « Votre compte est suspendu… » |
-| `409` doublon inscription | « Ce matricule ou cet e-mail est déjà utilisé » |
+| `409` / `MATRICULE_DEJA_UTILISE` | « Ce matricule est déjà utilisé par un compte existant et vérifié… » |
+| `409` / `EMAIL_DEJA_UTILISE` | « Cette adresse e-mail est déjà utilisée par un compte existant et vérifié… » |
 | `403` / `HORS_PERIMETRE` | « Document hors de votre périmètre de modération » |
 | `403` / `EMAIL_NON_VERIFIE` | « Votre e-mail n'a pas encore été vérifié… » |
 | `403` / `ACCES_REFUSE` | « Accès refusé » |

@@ -1,10 +1,14 @@
-"""Lot C (revue 2026-12-24) — C4 : inscription ENSEIGNANT non contrôlée.
-Reproduction AVANT correctif. ARBITRAGE du propriétaire : « les deux » protections :
-1) domaine e-mail INSTITUTIONNEL obligatoire pour le profil ENSEIGNANT (un matricule
-   inventé + Gmail ne doit plus créer de compte enseignant) ;
-2) validation MANUELLE de l'administration : après la vérification de son e-mail, le
-   compte ENSEIGNANT reste EN_ATTENTE_VALIDATION (403 COMPTE_EN_VALIDATION au login)
-   jusqu'à POST /api/admin/utilisateurs/{id}/activer-enseignant.
+"""Reforme 2026-12-26 — inscription ENSEIGNANT : restriction de domaine e-mail SUPPRIMÉE.
+
+Historique C4 (revue 2026-12-24, arbitre « les deux ») : deux protections contre le
+matricule enseignant inventé + Gmail — (1) domaine e-mail institutionnel obligatoire,
+(2) validation MANUELLE de l'administration. Le propriétaire demande le retrait de (1)
+(« on va juste utiliser des adresses e-mail normales ») : la barrière anti-usurpation
+reste la vérification e-mail + (2), CONSERVÉE et re-testée ici :
+- toute adresse e-mail (Gmail, Yahoo...) est acceptée à l'inscription (201) ;
+- après vérification de l'e-mail, le compte ENSEIGNANT reste EN_ATTENTE_VALIDATION
+  (403 COMPTE_EN_VALIDATION au login) jusqu'à
+  POST /api/admin/utilisateurs/{id}/activer-enseignant.
 
 Les ETUDIANTS ne changent pas : vérification e-mail -> ACTIF direct (contrôle).
 Base de test uniquement (ged_enspd_test).
@@ -36,29 +40,26 @@ async def _inscrire_enseignant(client, matricule, email, **champs):
 
 
 @pytest.mark.asyncio
-async def test_c4_matricule_invente_avec_gmail_refuse(client):
-    """C4 reproduit : Z + 6 chiffres + Gmail -> ENSEIGNANT actif. Après correctif :
-    le domaine NON institutionnel est refusé 422 DOMAINE_NON_INSTITUTIONNEL."""
-    r = await _inscrire_enseignant(client, "Z123456", "imposteur.c4@gmail.com")
-    assert r.status_code == 422, (
-        f"C4 reproduit : un matricule inventé + Gmail crée un compte enseignant "
-        f"({r.status_code} {r.text[:120]})."
-    )
-    assert r.json()["code"] == "DOMAINE_NON_INSTITUTIONNEL"
-
-    # même garde sur les autres domaines génériques
-    for domaine in ("yahoo.com", "outlook.com", "proton.me"):
-        r = await _inscrire_enseignant(client, "Z123456", f"x.c4@{domaine}")
-        assert r.status_code == 422, f"Domaine {domaine} doit être refusé."
+async def test_reforme_enseignant_email_normal_accepte(client):
+    """Reforme 2026-12-26 : le domaine e-mail n'est plus filtré — Gmail/Yahoo/Outlook
+    sont acceptés à l'inscription (201, EN_ATTENTE_EMAIL), le contrôle se déplace sur
+    la vérification e-mail + validation admin."""
+    for domaine in ("gmail.com", "yahoo.com", "outlook.com", "proton.me"):
+        r = await _inscrire_enseignant(client, "Z123456", f"x.reforme@{domaine}")
+        assert r.status_code == 201, (
+            f"Le domaine {domaine} doit être ACCEPTÉ (restriction supprimée) : "
+            f"{r.status_code} {r.text[:120]}"
+        )
+        assert r.json()["statut_compte"] == "EN_ATTENTE_EMAIL"
 
 
 @pytest.mark.asyncio
-async def test_c4_enseignant_institutionnel_en_attente_de_validation(client, caplog, creer_staff):
-    """Matricule enseignant + domaine institutionnel : l'inscription passe, la
+async def test_c4_enseignant_en_attente_de_validation(client, caplog, creer_staff):
+    """Matricule enseignant + adresse e-mail NORMALE : l'inscription passe, la
     vérification e-mail laisse le compte EN_ATTENTE_VALIDATION (403 au login),
-    jusqu'à l'activation par l'administration."""
+    jusqu'à l'activation par l'administration (protection conservée)."""
     with caplog.at_level(logging.WARNING, logger="ged_enspd.email"):
-        r = await _inscrire_enseignant(client, "G133700", "prof.c4@enspd-udo.cm")
+        r = await _inscrire_enseignant(client, "G133700", "prof.c4@gmail.com")
         assert r.status_code == 201, r.text
         jetons = _jetons(caplog.records)
 

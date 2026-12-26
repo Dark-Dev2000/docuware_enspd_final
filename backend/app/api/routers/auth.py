@@ -6,7 +6,11 @@ Revue 2026-12-24 (lot B, point M5) :
 - POST /auth/mot-de-passe-oublie              — demande de réinitialisation (M5c)
 - POST /auth/reinitialisation-mot-de-passe    — consommation du jeton 30 min (M5c)
 - register    : un compte JAMAIS vérifié (EN_ATTENTE_EMAIL) ne squatte plus le
-               matricule de son vrai propriétaire — la réinscription le remplace (M5a)
+               matricule de son vrai propriétaire — la réinscription le remplace (M5a) ;
+               reforme 2026-12-26 : même protection étendue à l'EMAIL (un compte jamais
+               vérifié qui squatte l'adresse est remplacé, fin des 409 répétés)
+               + restriction de domaine e-mail institutionnel SUPPRIMÉE (toute adresse
+               normale est acceptée, validation admin des enseignants conservée)
 - login       : anti-bruteforce — 10 échecs en 15 min sur un matricule -> 429 (M5d)
 - refresh     : rotation par jti — un refresh déjà consommé -> 401 TOKEN_INVALIDE (M5e)
 """
@@ -20,7 +24,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import charger_perimetres_actifs, get_current_user, get_db
-from app.core.config import get_settings
 from app.core import security
 from app.core.errors import ErreurAPI
 from app.core.security import (
@@ -126,25 +129,11 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
 
     email = payload.email.lower()
 
-    # C4 (revue 2026-12-24, arbitre « les deux ») : le profil ENSEIGNANT exige une
-    # adresse e-mail INSTITUTIONNELLE — un matricule inventé + Gmail ne doit plus
-    # créer de compte enseignant publiant sans validation. Les ETUDIANTS ne sont
-    # pas filtrés (contrôlés par la vérification e-mail).
-    domaines = get_settings().liste_domaines_institutionnels
-    if role == RoleUtilisateur.ENSEIGNANT.value and domaines:
-        domaine_email = email.rsplit("@", 1)[-1]
-        if domaine_email not in domaines:
-            raise ErreurAPI(
-                status_code=422,
-                code="DOMAINE_NON_INSTITUTIONNEL",
-                message="L'inscription enseignant exige une adresse e-mail institutionnelle "
-                "(ex. prenom.nom@enspd-udo.cm).",
-                details={
-                    "champ": "email",
-                    "domaines_autorises": domaines,
-                    "domaine_recu": domaine_email,
-                },
-            )
+    # Reforme 2026-12-26 (demande du propriétaire) : la restriction de domaine e-mail
+    # INSTITUTIONNEL est SUPPRIMÉE — toute adresse e-mail normale (Gmail, Yahoo, etc.)
+    # est acceptée pour tous les profils. La barrière anti-usurpation d'un matricule
+    # enseignant reste la vérification e-mail + la validation MANUELLE de l'administration
+    # (EN_ATTENTE_VALIDATION -> POST /api/admin/utilisateurs/{id}/activer-enseignant).
 
     # M5a (revue 2026-12-24) : un compte EN_ATTENTE_EMAIL (jamais vérifié) qui occupe
     # le matricule est REMPLACÉ par la réinscription du vrai propriétaire — sinon un
@@ -160,19 +149,40 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
         raise ErreurAPI(
             status_code=409,
             code="MATRICULE_DEJA_UTILISE",
-            message="Ce matricule est deja utilise par un autre compte.",
+            message="Ce matricule est deja utilise par un compte existant et verifie. "
+            "Connectez-vous directement ou utilisez « Mot de passe oublie ».",
             details={"champ": "matricule"},
         )
 
-    # e-mail déjà pris par un AUTRE compte que celui qu'on remplace -> 409
+    # Reforme 2026-12-26 : la protection M5a est étendue à l'EMAIL — BUG SIGNALEMENT
+    # (« matricule deja pris » alors que le matricule est neuf) : le premier e-mail de
+    # verification n'arrive pas en local, l'inscription reussie reste EN_ATTENTE_EMAIL et
+    # SQUATTE l'adresse ; toute nouvelle tentative (autre matricule + meme e-mail) tombait
+    # en 409 EMAIL_DEJA_UTILISE, affiché par le front comme « matricule ou e-mail deja
+    # utilise ». Desormais un compte jamais verifie qui squatte l'adresse est REMPLACE
+    # (supprime) par la nouvelle inscription — un compte verifie reste protege (409).
     email_existant = await db.scalar(select(Utilisateur).where(Utilisateur.email == email))
-    if email_existant is not None and email_existant.id != (matricule_existant.id if remplacable else None):
-        raise ErreurAPI(
-            status_code=409,
-            code="EMAIL_DEJA_UTILISE",
-            message="Cette adresse e-mail est deja utilisee par un autre compte.",
-            details={"champ": "email"},
+    cible_id = matricule_existant.id if remplacable else None
+    if email_existant is not None and email_existant.id != cible_id:
+        email_remplacable = (
+            email_existant.statut_compte == StatutCompte.EN_ATTENTE_EMAIL
+            and not email_existant.email_verifie
         )
+        if not email_remplacable:
+            raise ErreurAPI(
+                status_code=409,
+                code="EMAIL_DEJA_UTILISE",
+                message="Cette adresse e-mail est deja utilisee par un compte existant et verifie. "
+                "Connectez-vous directement ou utilisez « Mot de passe oublie ».",
+                details={"champ": "email"},
+            )
+        # L'adresse appartient à un compte JAMAIS vérifié : il est absorbé pour libérer
+        # l'e-mail. Flush immédiat : exécute le DELETE avant l'INSERT suivant (sinon
+        # l'unité de work de SQLAlchemy passe les DELETE après les INSERT et l'unicité
+        # de utilisateur.email lève une IntegrityError). Ce compte ne possède rien
+        # (jamais connecté : aucun document/annonce/notification ne peut le référencer).
+        await db.delete(email_existant)
+        await db.flush()
 
     # id_promotion / id_departement : verifies seulement s'ils sont fournis
     if payload.id_promotion is not None and await db.get(Promotion, payload.id_promotion) is None:
@@ -235,7 +245,7 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
 @router.post(
     "/verify-email",
     response_model=MessageResponse,
-    summary="Verification de l'e-mail institutionnel (active le compte : email_verifie + ACTIF)",
+    summary="Verification de l'adresse e-mail (active le compte : email_verifie + ACTIF)",
 )
 async def verify_email(payload: VerifyEmailRequest, db: AsyncSession = Depends(get_db)) -> MessageResponse:
     try:
@@ -393,7 +403,7 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> To
         raise ErreurAPI(
             status_code=403,
             code="EMAIL_NON_VERIFIE",
-            message="Votre compte est en attente de la verification de votre e-mail institutionnel. "
+            message="Votre compte est en attente de la verification de votre adresse e-mail. "
             "Ouvrez le lien recu par e-mail avant de vous connecter.",
         )
     if utilisateur.statut_compte == StatutCompte.EN_ATTENTE_VALIDATION:

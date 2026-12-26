@@ -37,7 +37,7 @@ export function referentielsInscription() {
     .then((reponse) => reponse.data); // -> {departements, promotions}
 }
 
-/** Vérification de l'e-mail institutionnel (active le compte). */
+/** Vérification de l'adresse e-mail (active le compte). */
 export function verifyEmail(token) {
   return client
     .post('/auth/verify-email', { token })

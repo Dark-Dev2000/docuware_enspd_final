@@ -29,7 +29,7 @@ Règle de synchronisation : le back expose `/openapi.json` ; toute modification 
 
 ## Jalons
 
-1. **Jalon 1 — Socle & Auth** : docker-compose, migrations Alembic + seed ENSPD (10 départements, axes, quotas), inscription matricule + vérification e-mail institutionnel, JWT, `Connexion.jsx` responsive.
+1. **Jalon 1 — Socle & Auth** : docker-compose, migrations Alembic + seed ENSPD (10 départements, axes, quotas), inscription matricule + vérification par e-mail, JWT, `Connexion.jsx` responsive.
 2. **Jalon 2 — Dépôt, Scan & Explorateur** : upload streaming (20 Mo, MIME, SHA-256), PaddleOCR async, création directe, `DepotIndexation.jsx`, `Explorateur.jsx`.
 3. **Jalon 3 — Modération, Versions & Recherche** : publication directe avec badges + journalisation, `BannetteValidation.jsx` (FOR UPDATE, motif obligatoire), `ApercuVersions.jsx` (rollback), recherche tsvector.
 4. **Jalon 4 — Admin, Alertes & Finitions** : `AdminDashboard.jsx` (quotas, périmètres, mandats), notifications ciblées, partage WhatsApp, archivage logique, tests E2E.

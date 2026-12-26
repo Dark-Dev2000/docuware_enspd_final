@@ -104,9 +104,11 @@ async def test_m5a_compte_verifie_toujours_protege(client, creer_compte, caplog)
 
 
 @pytest.mark.asyncio
-async def test_m5a_email_d_un_autre_compte_en_attente_toujours_409(client):
-    """Le remplacement ne vaut QUE pour le même matricule : l'e-mail d'un AUTRE
-    compte (même en attente) reste verrouillé."""
+async def test_reforme_email_d_un_autre_compte_en_attente_est_remplace(client):
+    """Reforme 2026-12-26 (remplace le test M5a « toujours 409 ») : l'e-mail d'un
+    compte JAMAIS vérifié qui squatte l'adresse n'est plus verrouillé — la nouvelle
+    inscription (autre matricule) le remplace (201) et l'ancien disparaît. Un compte
+    VÉRIFIÉ reste protégé (testé dans test_auth.py : EMAIL_DEJA_UTILISE)."""
     r = await client.post(
         "/api/auth/register",
         json={
@@ -132,8 +134,12 @@ async def test_m5a_email_d_un_autre_compte_en_attente_toujours_409(client):
             "id_departement": 1,
         },
     )
-    assert r.status_code == 409
-    assert r.json()["code"] == "EMAIL_DEJA_UTILISE"
+    assert r.status_code == 201, (
+        f"La réinscription doit remplacer le squatteur jamais vérifié "
+        f"({r.status_code} {r.text[:120]})."
+    )
+    assert r.json()["email"] == "premier.m5a@enspd-udo.cm"
+    assert r.json()["matricule"] == "24G50004"
 
 
 # ------------------------------------------------------------------ M5d

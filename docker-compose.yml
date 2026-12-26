@@ -35,6 +35,16 @@ services:
       DB_URL: postgresql+asyncpg://${POSTGRES_USER:-ged_enspd}:${POSTGRES_PASSWORD:-ged_enspd}@db:5432/${POSTGRES_DB:-ged_enspd}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      # Reforme 2026-12-26 : Mailpit est un SMTP en clair — on ecrase explicitement
+      # SMTP_SSL/SMTP_STARTTLS pour qu'un .env oriente Gmail local (SMTP_SSL=true)
+      # ne "fuie" pas dans le compose et casse l'envoi vers Mailpit.
+      SMTP_SSL: "false"
+      SMTP_STARTTLS: "false"
+      # Reforme 2026-12-26 : le .env est local-first (lien console, Vite :5173) —
+      # en compose on épingle la doctrine démo : Mailpit REÇOIT les e-mails (étape
+      # « vérification » du parcours jury) et les liens visent nginx :8080.
+      DEV_LOG_VERIFICATION_LINK: "false"
+      EMAIL_VERIFY_BASE_URL: http://localhost:8080/verification
       # M5c (revue 2026-12-24) : page front du mot de passe oublié (nginx :8080 en compose)
       EMAIL_RESET_BASE_URL: http://localhost:8080/reinitialisation
       # M7 : sans cette variable, `docker compose exec backend pytest` cherche la base

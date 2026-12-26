@@ -4,7 +4,9 @@ LISTE EXPLICITE (consignes Jalon 1) :
   a. Inscription 24G00333 -> ETUDIANT ; G133656 -> ENSEIGNANT ; 1234567 -> ENSEIGNANT (AIGLES) ;
      12345678 -> HTTP 422 (JSON uniforme).
   b. Flux complet register -> verify-email -> login -> me -> refresh.
-  c. DOUBLONS : matricule deja utilise -> 409 ; e-mail deja utilise -> 409 (JSON uniforme).
+  c. DOUBLONS : matricule deja utilise -> 409 ; e-mail deja utilise (compte verifie)
+     -> 409 (JSON uniforme). Reforme 2026-12-26 : un e-mail pris par un compte JAMAIS
+     verifie (EN_ATTENTE_EMAIL) n'est plus un 409 — le squatteur est remplace.
   d. LOGIN AVANT VERIFICATION -> HTTP 403 (JSON uniforme) — test obligatoire.
   e. Login apres verify-email sur le meme compte -> 200 (preuve que le 403 du cas d
      vient bien de la non-verification).
@@ -169,10 +171,12 @@ async def test_c_doublons_matricule_et_email(client, caplog):
     r = await _inscrire(client, "24G00335", "24g00335@enspd-udo.cm")
     assert r.status_code == 201, r.text
 
-    # e-mail pris par un compte encore EN ATTENTE (autre matricule) -> 409
+    # Reforme 2026-12-26 : l'e-mail pris par un compte encore EN ATTENTE (autre
+    # matricule) n'est PLUS un 409 — le compte jamais vérifié qui squattait l'adresse
+    # est remplacé (fin du signalement « matricule déjà pris » pour un matricule neuf).
     r = await _inscrire(client, "24G00336", "24g00335@enspd-udo.cm")
-    corps = _assert_erreur_uniforme(r, 409)
-    assert corps["code"] == "EMAIL_DEJA_UTILISE"
+    assert r.status_code == 201, r.text
+    assert r.json()["email"] == "24g00335@enspd-udo.cm"
 
     # M5a contrôle : un compte VÉRIFIÉ reste protégé -> 409 MATRICULE_DEJA_UTILISE
     caplog.clear()  # ne conserver que le lien émis POUR ce compte
@@ -185,6 +189,11 @@ async def test_c_doublons_matricule_et_email(client, caplog):
     r = await _inscrire(client, "24G00337", "attaque.m5c@enspd-udo.cm")
     corps = _assert_erreur_uniforme(r, 409)
     assert corps["code"] == "MATRICULE_DEJA_UTILISE"
+
+    # l'EMAIL d'un compte VÉRIFIÉ est protégé lui aussi (autre matricule) -> 409
+    r = await _inscrire(client, "24G00338", "verifie.m5c@enspd-udo.cm")
+    corps = _assert_erreur_uniforme(r, 409)
+    assert corps["code"] == "EMAIL_DEJA_UTILISE"
 
 
 # ------------------------------------------------------------------ cas d

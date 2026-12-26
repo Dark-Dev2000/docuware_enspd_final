@@ -12,7 +12,8 @@
  * - 5e onglet « Plus » : feuille (bottom sheet) listant le reste du rôle —
  *   Notifications (badge du compteur partagé useNotifications : UN SEUL
  *   intervalle de polling pour tout le layout), Annonces, Dépôt & Indexation
- *   (staff), Administration (admin) et Se déconnecter ;
+ *   (staff), Administration (admin), Paramètres (lot 5, tous rôles) et
+ *   Se déconnecter ;
  * - « Plus » est actif quand la page courante est une destination de la feuille ;
  *   point rouge du compteur non lues sur l'onglet ;
  * - fermeture : lien activé, Échap, clic sur l'overlay, bouton fermer ; focus
@@ -77,6 +78,11 @@ const ICONES = {
   administration: (
     <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
       <path d="M10 2 3 5v5c0 4 3 6.8 7 8 4-1.2 7-4 7-8V5l-7-3Zm0 2.1 5 2.1v3.9c0 3-2.1 5.2-5 6.2-2.9-1-5-3.2-5-6.2V6.2l5-2.1Z" />
+    </svg>
+  ),
+  parametres: (
+    <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+      <path d="M4 5h3.6a2.5 2.5 0 0 1 4.8 0H16a1 1 0 1 1 0 2h-3.6a2.5 2.5 0 0 1-4.8 0H4a1 1 0 1 1 0-2Zm0 8h1a2.5 2.5 0 0 1 4.8 0H16a1 1 0 1 1 0 2h-6.2a2.5 2.5 0 0 1-4.8 0H4a1 1 0 1 1 0-2Z" />
     </svg>
   ),
   deconnexion: (

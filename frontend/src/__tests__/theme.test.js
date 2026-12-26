@@ -134,6 +134,56 @@ describe('initialiserTheme (main.jsx) : lecture + application + suivi', () => {
   });
 });
 
+describe('synchronisation inter-onglets (CORRECTIF LOT 5 : écoute sur le WINDOW)', () => {
+  // LOT 5 : l'événement « storage » est émis sur le WINDOW dans le navigateur
+  // réel (l'objet localStorage n'est même pas EventTarget) — l'écoute est
+  // posée sur la cible injectée (4e paramètre, window en production).
+  function fauxCible() {
+    const ecouteurs = {};
+    return {
+      addEventListener: (nom, cb) => {
+        (ecouteurs[nom] ??= []).push(cb);
+      },
+      emettre(evenement) {
+        for (const cb of ecouteurs[evenement.type] ?? []) cb(evenement);
+      },
+    };
+  }
+
+  it('un changement de thème depuis un AUTRE onglet est appliqué immédiatement', () => {
+    const doc = fauxDocument();
+    const storage = fauxStorage({ [CLE_THEME]: 'clair' });
+    const cible = fauxCible();
+    initialiserTheme(doc, storage, fauxMedia(false), cible);
+    expect(doc.documentElement.dataset.theme).toBe('clair');
+    // l'autre onglet écrit « sombre » : l'événement storage traverse
+    cible.emettre({ type: 'storage', key: CLE_THEME, newValue: 'sombre' });
+    expect(doc.documentElement.dataset.theme).toBe('sombre');
+    // l'attribut de la barre du navigateur suit aussi
+    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#0E1411');
+  });
+
+  it('« réduire les animations » posé depuis un autre onglet est appliqué (et retiré)', () => {
+    const doc = fauxDocument();
+    const cible = fauxCible();
+    initialiserTheme(doc, fauxStorage(), fauxMedia(false), cible);
+    cible.emettre({ type: 'storage', key: CLE_REDUIRE_ANIMATIONS, newValue: 'true' });
+    expect(doc.documentElement.dataset.reduireAnimations).toBe('true');
+    cible.emettre({ type: 'storage', key: CLE_REDUIRE_ANIMATIONS, newValue: null });
+    expect(doc.documentElement.dataset.reduireAnimations).toBeUndefined();
+  });
+
+  it('une clé étrangère est ignorée ; sans cible (tests node) aucune écoute, aucun crash', () => {
+    const doc = fauxDocument();
+    const storage = fauxStorage({ [CLE_THEME]: 'clair' });
+    const cible = fauxCible();
+    initialiserTheme(doc, storage, fauxMedia(false), cible);
+    cible.emettre({ type: 'storage', key: 'autre-cle', newValue: 'sombre' });
+    expect(doc.documentElement.dataset.theme).toBe('clair');
+    expect(() => initialiserTheme(fauxDocument(), storage, fauxMedia(false))).not.toThrow();
+  });
+});
+
 describe('script inline de index.html (posé avant le PREMIER affichage)', () => {
   // Le bloc <script> inline est extrait du vrai index.html et évalué sur des
   // faux globaux : garantit l'absence de flash (logique pré-rendu == utils).

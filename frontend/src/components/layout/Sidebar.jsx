@@ -114,6 +114,14 @@ export default function Sidebar() {
             Administration
           </NavLink>
         ) : null}
+
+        {/* LOT 5 : préférences d'affichage — tous rôles, en fin de navigation */}
+        <NavLink to="/parametres" className={CLASSES_LIEN}>
+          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+            <path d="M4 5h3.6a2.5 2.5 0 0 1 4.8 0H16a1 1 0 1 1 0 2h-3.6a2.5 2.5 0 0 1-4.8 0H4a1 1 0 1 1 0-2Zm0 8h1a2.5 2.5 0 0 1 4.8 0H16a1 1 0 1 1 0 2h-6.2a2.5 2.5 0 0 1-4.8 0H4a1 1 0 1 1 0-2Z" />
+          </svg>
+          Paramètres
+        </NavLink>
       </nav>
 
       <div className="border-t border-sur-primaire/10 px-5 py-4">

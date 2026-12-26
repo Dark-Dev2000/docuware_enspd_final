@@ -7,7 +7,8 @@
  *      MODERATEUR/ADMINISTRATEUR (fonction principale du staff) ;
  *   2. feuille « Plus » par rôle : Notifications partout ; Annonces pour
  *      ENSEIGNANT/staff ; Dépôt & Indexation pour staff (perdu sur mobile
- *      avant ce lot) ; Administration pour ADMINISTRATEUR ; Se déconnecter
+ *      avant ce lot) ; Administration pour ADMINISTRATEUR ; Paramètres pour
+ *      TOUS les rôles (lot 5, juste avant la déconnexion) ; Se déconnecter
  *      partout — soit TOUTES les destinations du rôle, accessibles sur mobile ;
  *   3. badge notifications : absent à 0, compteur exact jusqu'à 9, « 9+ »
  *      (cap 10) au-delà — le composant affiche cap(badge, 10) via '9+' ;
@@ -66,27 +67,27 @@ describe('ongletsDirects — 4 onglets directs par rôle', () => {
 });
 
 describe('destinationsPlus — le RESTE du rôle est atteignable sur mobile', () => {
-  it('étudiant : Notifications + Se déconnecter (aucune section perdue : Dépôt est déjà direct)', () => {
+  it('étudiant : Notifications + Paramètres (lot 5) + Se déconnecter (Dépôt déjà direct)', () => {
     const dest = destinationsPlus({ role: 'ETUDIANT', nonLues: 0 });
-    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'deconnexion']);
+    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'parametres', 'deconnexion']);
   });
 
   it('enseignant : Annonces ajoutée (perdue sur mobile avant ce lot)', () => {
     const dest = destinationsPlus({ role: 'ENSEIGNANT' });
-    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'annonces', 'deconnexion']);
+    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'annonces', 'parametres', 'deconnexion']);
     expect(dest.find((d) => d.cle === 'annonces').to).toBe('/annonces');
   });
 
   it('modérateur : Annonces + Dépôt & Indexation (Dépôt passe dans la feuille), PAS Administration', () => {
     const dest = destinationsPlus({ role: 'MODERATEUR' });
-    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'annonces', 'depot', 'deconnexion']);
+    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'annonces', 'depot', 'parametres', 'deconnexion']);
     expect(dest.find((d) => d.cle === 'depot').to).toBe('/depot');
     expect(dest.some((d) => d.cle === 'administration')).toBe(false);
   });
 
-  it('administrateur : Annonces + Dépôt + Administration (perdue sur mobile avant ce lot)', () => {
+  it('administrateur : Annonces + Dépôt + Administration (perdues sur mobile avant ce lot)', () => {
     const dest = destinationsPlus({ role: 'ADMINISTRATEUR' });
-    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'annonces', 'depot', 'administration', 'deconnexion']);
+    expect(dest.map((d) => d.cle)).toEqual(['notifications', 'annonces', 'depot', 'administration', 'parametres', 'deconnexion']);
     expect(dest.find((d) => d.cle === 'administration').to).toBe('/admin');
   });
 

@@ -12,7 +12,14 @@ import './index.css';
  *   - prefers-color-scheme quand la préférence vaut « systeme » ;
  *   - préférences modifiées depuis un autre onglet (storage event, lot 5).
  */
-initialiserTheme(document, window.localStorage, window.matchMedia('(prefers-color-scheme: dark)'));
+initialiserTheme(
+  document,
+  window.localStorage,
+  window.matchMedia('(prefers-color-scheme: dark)'),
+  // LOT 5 : l'événement « storage » est émis sur le WINDOW (correctif du
+  // défaut du lot 1 — voir theme.js) ; synchronisation inter-onglets.
+  window,
+);
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

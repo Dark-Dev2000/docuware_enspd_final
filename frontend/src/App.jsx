@@ -15,6 +15,8 @@
  *   /notifications   -> Centre de notifications (tous rôles)                   [Jalon 3+4]
  *   /annonces        -> Publication d'annonces ciblées (ENSEIGNANT/MOD/ADMIN)  [Jalon 4]
  *   /admin           -> AdminDashboard (ADMINISTRATEUR uniquement)             [Jalon 4]
+ *   /parametres      -> Paramètres d'affichage : thème clair/sombre/système +
+ *                       « réduire les animations » (tous rôles)                [Lot 5]
  * Gardes de rôle côté client (même pattern que le Jalon 3) : tout autre rôle est
  * redirigé vers / avec un message « Accès réservé… » (le RBAC serveur reste le
  * contrôle final : 403 ACCES_REFUSE si l'API est appelée hors rôles). L'Administration
@@ -40,6 +42,7 @@ import Connexion from './pages/Connexion.jsx';
 import DepotIndexation from './pages/DepotIndexation.jsx';
 import Explorateur from './pages/Explorateur.jsx';
 import Notifications from './pages/Notifications.jsx';
+import Parametres from './pages/Parametres.jsx';
 import Recherche from './pages/Recherche.jsx';
 import VerificationEmail from './pages/VerificationEmail.jsx';
 import ReinitialisationMotDePasse from './pages/ReinitialisationMotDePasse.jsx';
@@ -147,6 +150,8 @@ export default function App() {
         />
         <Route path="documents/:id" element={<ApercuVersions />} />
         <Route path="notifications" element={<Notifications />} />
+        {/* LOT 5 : préférences d'affichage — tous rôles (aucune garde) */}
+        <Route path="parametres" element={<Parametres />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

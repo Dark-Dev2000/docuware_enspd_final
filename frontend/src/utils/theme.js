@@ -51,8 +51,18 @@ export function appliquerReduireAnimations(document, actif) {
  * thème et la préférence d'animations, puis suit les changements de
  * prefers-color-scheme tant que la préférence reste « systeme ». Idempotent
  * avec le script inline (mêmes résultats).
+ *
+ * CORRECTIF LOT 5 (défaut découvert par l'E2E sur pile réelle) : la
+ * synchronisation inter-onglets promise par le lot 1 ne fonctionnait PAS dans
+ * le navigateur réel — l'écoute était installée sur l'OBJET localStorage,
+ * or l'événement « storage » est émis sur le WINDOW (Chromium réel :
+ * localStorage.addEventListener n'existe même pas — TypeError ; sonde
+ * scripts/sonde_storage_event.mjs : 1 événement sur window, 0 sur storage).
+ * L'écoute est désormais posée sur une CIBLE ÉVÉNEMENTS injectée (4e
+ * paramètre, window en production) ; sans cible (tests node), aucune écoute
+ * n'est installée — les autres mécanismes sont inchangés.
  */
-export function initialiserTheme(document, storage, mediaSombre) {
+export function initialiserTheme(document, storage, mediaSombre, cibleEvenements = null) {
   let prefere = preferenceDepuisStockage(storage.getItem(CLE_THEME));
 
   const appliquer = () => {
@@ -77,9 +87,11 @@ export function initialiserTheme(document, storage, mediaSombre) {
     });
   }
 
-  // Suivi à chaud des préférences posées par un autre onglet (lot 5).
-  if (storage.addEventListener) {
-    storage.addEventListener('storage', (evenement) => {
+  // Synchronisation inter-onglets (lot 5) : l'événement « storage » cible le
+  // window — un changement dans un AUTRE onglet est appliqué immédiatement ici.
+  const cible = cibleEvenements ?? (typeof window !== 'undefined' ? window : null);
+  if (cible && cible.addEventListener) {
+    cible.addEventListener('storage', (evenement) => {
       if (evenement.key === CLE_THEME) {
         prefere = preferenceDepuisStockage(evenement.newValue);
         appliquerTheme(document, prefere, mediaSombre.matches);

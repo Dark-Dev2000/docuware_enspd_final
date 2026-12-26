@@ -8,7 +8,8 @@
  *   « Validation » remplace « Dépôt » (fonction principale du staff) ;
  * - destinationsPlus : le RESTE du rôle, listé dans la feuille « Plus » —
  *   Notifications (badge = compteur non lues), Annonces (enseignant/staff),
- *   Dépôt & Indexation (staff), Administration (admin), Se déconnecter.
+ *   Dépôt & Indexation (staff), Administration (admin), Paramètres (lot 5,
+ *   TOUS les rôles, juste avant la déconnexion), Se déconnecter.
  * Les entrées portent une CLE (cle) : le composant mappe cle -> icône SVG.
  */
 
@@ -43,6 +44,10 @@ export function destinationsPlus({ role, nonLues = 0 } = {}) {
   if (role === 'ADMINISTRATEUR') {
     destinations.push({ cle: 'administration', label: 'Administration', to: '/admin' });
   }
+  // LOT 5 : la page Paramètres concerne TOUS les rôles — juste avant la
+  // déconnexion (convention des menus réglages), jamais un onglet direct :
+  // les 4 onglets directs restent ceux du lot 3.
+  destinations.push({ cle: 'parametres', label: 'Paramètres', to: '/parametres' });
   destinations.push({ cle: 'deconnexion', label: 'Se déconnecter', deconnexion: true });
   return destinations;
 }

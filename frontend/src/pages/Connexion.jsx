@@ -268,12 +268,18 @@ export default function Connexion() {
 
   /* ------------------------------ Rendus ------------------------------ */
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-primaire-profond px-4 py-8">
+    /* REFONTE 2 : fond ambiant « académie » — dérive lente de radiaux bleu/or
+       sur la base marine (boucle sans couture 22 s, figée par les gardes
+       « réduire les animations »). Le texte blanc reste à 18,6:1 sur la
+       marine profonde. */
+    <div className="fond-uv flex min-h-screen flex-col items-center justify-center bg-primaire-profond px-4 py-8">
       <div className="mb-6 flex justify-center">
-        <Logo variante="clair" taille="lg" />
+        <Logo variante="clair" taille="lg" revele />
       </div>
 
-      <div className="carte w-full max-w-md p-5 sm:p-7">
+      {/* Bandeau or académique en tête de carte (l'or sur marine : 7,4:1). */}
+      <div className="carte relative w-full max-w-md overflow-hidden p-5 sm:p-7">
+        <div className="absolute inset-x-0 top-0 h-1 bg-accent" aria-hidden="true" />
         {sessionExpiree ? (
           <div className="mb-4">
             <Alerte type="info">Session expirée ou invalide — reconnectez-vous.</Alerte>
@@ -352,7 +358,7 @@ export default function Connexion() {
               </div>
             ) : null}
 
-            <h1 className="mt-5 text-lg font-bold text-slate-800">
+            <h1 className="mt-5 font-display text-xl font-bold text-slate-800">
               {mode === 'connexion'
                 ? 'Accédez à votre espace documentaire'
                 : `Inscription — profil ${LIBELLES_PROFILES[profil]}`}
@@ -405,7 +411,7 @@ export default function Connexion() {
             {mode === 'oubli' ? (
               /* M5c : formulaire « mot de passe oublié » — réponse toujours générique */
               <form className="mt-4 space-y-4" onSubmit={soumettreOubli} noValidate>
-                <h1 className="text-lg font-bold text-slate-800">Mot de passe oublié</h1>
+                <h1 className="font-display text-xl font-bold text-slate-800">Mot de passe oublié</h1>
                 {messageOubli ? (
                   <Alerte type={messageOubli.type === 'succes' ? 'succes' : 'erreur'}>
                     {messageOubli.texte}

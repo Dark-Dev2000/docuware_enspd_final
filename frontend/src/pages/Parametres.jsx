@@ -9,8 +9,8 @@
  *
  * Contenu (changements appliqués IMMÉDIATEMENT, mémorisés sur l'appareil) :
  *   - Apparence : choix de thème Clair / Sombre / Système — les pastilles de
- *     chaque option sont les VALEURS DOCUMENTÉES de la palette du lot 1
- *     (#F8F7F2/#FFFFFF/#17633F/#E9A23B clair, #0E1411/#17201B/#5FD39A/#F4BC63
+ *     chaque option sont les VALEURS DOCUMENTÉES de la palette « université »
+ *     (#F2F4F8/#FFFFFF/#1F386B/#C2B45F clair, #0B1226/#131C33/#9CB8EC/#DCC884
  *     sombre) : des données fixes, pas des couleurs thème-dépendantes ;
  *   - Accessibilité : interrupteur « Réduire les animations » (role="switch")
  *     — doublonne prefers-reduced-motion sans le remplacer ;
@@ -32,11 +32,11 @@ const LIBELLES_ROLES = {
   ADMINISTRATEUR: 'Administrateur',
 };
 
-/** Palette du lot 1 : valeurs documentées (données fixes, pas du CSS thème). */
+/** Palette « université » : valeurs documentées (données fixes, pas du CSS thème). */
 const PASTILLES = {
-  clair: ['#F8F7F2', '#FFFFFF', '#17633F', '#E9A23B'],
-  sombre: ['#0E1411', '#17201B', '#5FD39A', '#F4BC63'],
-  systeme: ['#0E1411', '#F8F7F2', '#5FD39A', '#17633F'],
+  clair: ['#F2F4F8', '#FFFFFF', '#1F386B', '#C2B45F'],
+  sombre: ['#0B1226', '#131C33', '#9CB8EC', '#DCC884'],
+  systeme: ['#0B1226', '#F2F4F8', '#9CB8EC', '#1F386B'],
 };
 
 export default function Parametres() {
@@ -48,7 +48,7 @@ export default function Parametres() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="carte p-6">
         <p className="text-sm font-medium text-slate-500">Préférences d'affichage</p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-800">Paramètres</h1>
+        <h1 className="mt-1 font-display text-2xl font-bold text-slate-800">Paramètres</h1>
         <p className="mt-2 text-sm text-slate-500">
           Chaque choix s'applique immédiatement et reste mémorisé sur cet
           appareil — aucune donnée n'est envoyée au serveur.

@@ -209,8 +209,8 @@ describe('câblage de la page /parametres (contrat par lecture du source)', () =
     expect(sourcePage).toContain('Réduire les animations');
   });
 
-  it('pastilles = palette documentée du lot 1 (données fixes), zéro ressource externe', () => {
-    for (const hex of ['#F8F7F2', '#FFFFFF', '#17633F', '#E9A23B', '#0E1411', '#17201B', '#5FD39A', '#F4BC63']) {
+  it('pastilles = palette « université » documentée (données fixes), zéro ressource externe', () => {
+    for (const hex of ['#F2F4F8', '#FFFFFF', '#1F386B', '#C2B45F', '#0B1226', '#131C33', '#9CB8EC', '#DCC884']) {
       expect(sourcePage).toContain(hex);
     }
     expect(sourcePage.includes('http://')).toBe(false);

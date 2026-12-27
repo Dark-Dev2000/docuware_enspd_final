@@ -5,7 +5,7 @@
  *      => « systeme » (suit prefers-color-scheme) ;
  *   2. résolution clair/sombre selon la préférence ET le système ;
  *   3. application AVANT rendu : [data-theme] sur <html> + barre du navigateur
- *      (meta theme-color #F8F7F2 clair / #0E1411 sombre) ;
+ *      (meta theme-color #F2F4F8 clair / #0B1226 sombre) ;
  *   4. préférence applicative « réduire les animations » posée en attribut
  *      html[data-reduire-animations] (double garde CSS avec prefers-reduced-motion) ;
  *   5. le SCRIPT INLINE de index.html (posé avant le premier affichage) est
@@ -94,7 +94,7 @@ describe('application du thème sur le document', () => {
     const theme = appliquerTheme(doc, 'clair', true); // préférence prime
     expect(theme).toBe('clair');
     expect(doc.documentElement.dataset.theme).toBe('clair');
-    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#F8F7F2');
+    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#F2F4F8');
   });
 
   it('pose [data-theme] et met à jour la barre du navigateur (sombre)', () => {
@@ -102,7 +102,7 @@ describe('application du thème sur le document', () => {
     const theme = appliquerTheme(doc, 'systeme', true);
     expect(theme).toBe('sombre');
     expect(doc.documentElement.dataset.theme).toBe('sombre');
-    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#0E1411');
+    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#0B1226');
   });
 });
 
@@ -160,7 +160,7 @@ describe('synchronisation inter-onglets (CORRECTIF LOT 5 : écoute sur le WINDOW
     cible.emettre({ type: 'storage', key: CLE_THEME, newValue: 'sombre' });
     expect(doc.documentElement.dataset.theme).toBe('sombre');
     // l'attribut de la barre du navigateur suit aussi
-    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#0E1411');
+    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#0B1226');
   });
 
   it('« réduire les animations » posé depuis un autre onglet est appliqué (et retiré)', () => {
@@ -250,10 +250,10 @@ describe('script inline de index.html (posé avant le PREMIER affichage)', () =>
   it('barre du navigateur : meta theme-color selon le thème, sans meta aucun crash', () => {
     expect(
       executerInline({ sombre: true }).querySelector('meta[name="theme-color"]').getAttribute('content'),
-    ).toBe('#0E1411');
+    ).toBe('#0B1226');
     expect(
       executerInline({ sombre: false }).querySelector('meta[name="theme-color"]').getAttribute('content'),
-    ).toBe('#F8F7F2');
+    ).toBe('#F2F4F8');
     expect(() => executerInline({ avecMeta: false })).not.toThrow();
   });
 });

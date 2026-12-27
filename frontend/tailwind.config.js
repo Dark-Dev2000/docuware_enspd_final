@@ -8,24 +8,30 @@
 //
 // Les noms de classes EXISTANTS sont conservés (aucune page réécrite en masse) :
 //   primaire / accent  -> palette institutionnelle ENSPD (ARCHITECTURE.md §7)
-//   slate-50..950      -> rampes « papier chaud » thématées (texte, contours,
+//   slate-50..950      -> rampes « encre marine » thématées (texte, contours,
 //                         fonds) : elles suivent le thème automatiquement
 //   red-50..900        -> rampes danger thématées
-//   amber-50..900      -> rampes accent (avertissements / badges) thématées
+//   amber-50..900      -> rampes accent OR thématées (avertissements / badges)
 //   white              -> var(--surface) : bg-white devient la carte sombre en
 //                         mode sombre et text-white posé sur bg-primaire suit
-//                         automatiquement le contraste (blanc sur vert foncé en
-//                         clair, vert-noir sur menthe en sombre).
+//                         automatiquement le contraste (blanc sur bleu nuit en
+//                         clair, encre marine sur bleu clair en sombre).
 //
-// Palette imposée (cahier des charges refonte) :
-//   Clair  : fond #F8F7F2, surface #FFFFFF, texte #17201B, primaire #17633F
-//            (texte blanc dessus), accent #E9A23B (texte foncé), danger #C62828.
-//   Sombre : fond #0E1411, surface #17201B, texte #ECF1ED, primaire #5FD39A
-//            (texte #072014), accent #F4BC63, danger #FF7B72.
+// Palette « université » (refonte 2 — ancrée dans la charte RÉELLE de l'ENSPD,
+// skin officiel enspd-udo.cm ; contrastes WCAG vérifiés, voir
+// scripts/contrastes_palette_universite.py) :
+//   Clair  : fond #F2F4F8, surface #FFFFFF, texte #17233D, primaire #1F386B
+//            (texte blanc dessus, 11,4:1), accent or #C2B45F (encre #221A04
+//            dessus, 8,2:1), danger #C62828.
+//   Sombre : fond #0B1226, surface #131C33, texte #E9EDF6, primaire #9CB8EC
+//            (encre surface dessus, 8,4:1), accent or #DCC884, danger #FF8B80.
 // Jetons additionnels : primaire-profond (grandes surfaces : Sidebar, pages
-// publiques — reste vert-noir #081C12 en sombre au lieu d'un plein écran menthe),
-// sur-primaire / sur-accent / sur-danger (textes posés sur ces fonds), voile
-// (arrière-plan de modale).
+// publiques — #142343 clair / #0B1226 navy-noir sombre), sur-primaire /
+// sur-accent / sur-danger (textes posés sur ces fonds), voile (arrière-plan
+// de modale).
+// RÈGLE OR : l'or brut #C2B45F est réservé aux fonds marine et aux
+// remplissages à encre foncée ; en texte => amber-800, en bordure d'UI sur
+// fond clair => amber-600.
 const rgb = (nom) => `rgb(var(${nom}) / <alpha-value>)`;
 
 export default {
@@ -95,6 +101,8 @@ export default {
       },
       fontFamily: {
         sans: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+        // Voix académique des titres de pages (système, zéro ressource externe).
+        display: ['Georgia', 'Cambria', 'Times New Roman', 'serif'],
       },
     },
   },

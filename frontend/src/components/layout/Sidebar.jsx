@@ -20,7 +20,9 @@ const LIBELLES_ROLES = {
 
 const CLASSES_LIEN = ({ isActive }) =>
   `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-    isActive ? 'bg-sur-primaire/15 text-sur-primaire' : 'text-sur-primaire/80 hover:bg-sur-primaire/10'
+    isActive
+      ? 'lien-actif-uv bg-sur-primaire/15 text-sur-primaire'
+      : 'text-sur-primaire/80 hover:bg-sur-primaire/10'
   }`;
 
 export default function Sidebar() {
@@ -42,7 +44,9 @@ export default function Sidebar() {
           end
           className={({ isActive }) =>
             `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-              isActive ? 'bg-sur-primaire/15 text-sur-primaire' : 'text-sur-primaire/80 hover:bg-sur-primaire/10'
+              isActive
+                ? 'lien-actif-uv bg-sur-primaire/15 text-sur-primaire'
+                : 'text-sur-primaire/80 hover:bg-sur-primaire/10'
             }`
           }
         >

@@ -185,7 +185,7 @@ Conventions : clés primaires entières ou UUID, noms en `snake_case`, horodatag
 
 * **Mobile (`< 768px`) :** barre de navigation inférieure (`BottomNav`), actions tactiles, bouton scan déclenchant `capture="environment"`.
 * **Tablette / PC (`>= 768px` / `>= 1024px`) :** `Sidebar` fixe à gauche, grilles multi-colonnes dans `Explorateur` et `Recherche`, visionneuse PDF large côte à côte avec métadonnées/versions dans `ApercuVersions`, tableaux paginés dans `AdminDashboard`.
-* **Couleur institutionnelle ENSPD :** `#00355F` (primaire) + `#0F766E` (accents techniques / statuts validés).
+* **Palette « université » (refonte 2, ancrée dans la charte réelle de l'ENSPD — skin officiel enspd-udo.cm) :** clair — fond #F2F4F8, surface #FFFFFF, texte #17233D, primaire #1F386B (blanc dessus), or #C2B45F (encre #221A04 dessus ; texte or #7A681F, bordures or #9C8B2F), danger #C62828 ; sombre — fond #0B1226, surface #131C33, texte #E9EDF6, primaire #9CB8EC, or #DCC884, danger #FF8B80. Jetons = triplets RGB dans `frontend/src/index.css` consommés par Tailwind (`tailwind.config.js`) ; contrastes WCAG 2.1 vérifiés (règle : l'or brut est réservé aux fonds marine).
 * **Écran `Connexion.jsx` :** uniquement 2 onglets d'inscription publics (**Étudiant** / **Enseignant** via matricule). Aucun bouton « Modérateur » à l'inscription.
 
 ## 8. Ordre de réalisation (4 jalons verticaux)

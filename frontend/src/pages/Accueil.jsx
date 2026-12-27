@@ -82,32 +82,36 @@ export default function Accueil() {
         </Alerte>
       ) : null}
 
-      <div className="carte p-6">
-        <p className="text-sm font-medium text-slate-500">Bienvenue sur la GED ENSPD</p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-800">
+      {/* REFONTE 2 : bandeau d'accueil « académie » — marine profond + fond
+          ambiant (dérive lente bleu/or, figée par les gardes d'accessibilité),
+          filet or sous le titre (7,4:1 sur marine). Pastilles : remplissage
+          or => encre foncée dessus ; translucides => texte clair. */}
+      <div className="fond-uv relative overflow-hidden rounded-xl bg-primaire-profond p-6 text-sur-primaire shadow-sm">
+        <p className="text-sm font-medium text-sur-primaire/70">
+          Bienvenue sur la GED ENSPD — École Nationale Supérieure Polytechnique de Douala
+        </p>
+        <h1 className="filet-or mt-1 inline-block pb-2 font-display text-2xl font-bold">
           {`${utilisateur.prenom} ${utilisateur.nom}`}
         </h1>
         <div className="mt-4 flex flex-wrap gap-2">
-          <span className="rounded-full bg-primaire-pale px-3 py-1 text-xs font-semibold text-primaire">
+          <span className="rounded-full bg-sur-primaire/15 px-3 py-1 text-xs font-semibold text-sur-primaire">
             {LIBELLES_ROLES[utilisateur.role] ?? utilisateur.role}
           </span>
-          <span className="rounded-full bg-accent-pale px-3 py-1 text-xs font-semibold text-amber-800">
+          <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-sur-accent">
             {LIBELLES_STATUTS[utilisateur.statut_compte] ?? utilisateur.statut_compte}
           </span>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+          <span className="rounded-full border border-sur-primaire/25 bg-sur-primaire/10 px-3 py-1 text-xs font-semibold text-sur-primaire/90">
             Matricule : {utilisateur.matricule}
           </span>
         </div>
         <dl className="mt-5 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-slate-500">Adresse e-mail</dt>
-            <dd className="font-medium text-slate-800">{utilisateur.email}</dd>
+            <dt className="text-sur-primaire/70">Adresse e-mail</dt>
+            <dd className="font-medium">{utilisateur.email}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">E-mail vérifié</dt>
-            <dd className="font-medium text-slate-800">
-              {utilisateur.email_verifie ? 'Oui' : 'Non'}
-            </dd>
+            <dt className="text-sur-primaire/70">E-mail vérifié</dt>
+            <dd className="font-medium">{utilisateur.email_verifie ? 'Oui' : 'Non'}</dd>
           </div>
         </dl>
       </div>

@@ -3,45 +3,56 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   LOT 1 (refonte-ui) — DESIGN SYSTEM CLAIR/SOMBRE
+   REFONTE 2 (refonte-ui) — DESIGN SYSTEM « UNIVERSITÉ » CLAIR/SOMBRE
+   Identité visuelle ancrée dans la charte RÉELLE de l'ENSPD (extraite du
+   site institutionnel enspd-udo.cm, skin « theme-skin-color-set-1 ») :
+   bleu nuit académique #1F386B + or #C2B45F + marine encre #142343.
+
    Chaque variable est un TRIPLET RGB « R G B » : Tailwind la consomme via
    rgb(var(--x) / <alpha-value>) (voir tailwind.config.js), ce qui garde les
    modificateurs d'opacité (/10, /30, /40…) pleinement fonctionnels.
    [data-theme] est posé AVANT le premier affichage par le script inline de
    index.html (aucun flash de thème incorrect).
+
+   CONTRASTE (vérifié WCAG 2.1, scripts/contrastes_palette_universite.py) :
+   l'or brut #C2B45F est RÉSERVÉ aux fonds marine (7,39:1) et aux
+   remplissages avec encre foncée dessus (8,20:1) — jamais en texte ni en
+   bordure d'interface sur fond clair (utiliser amber-600/amber-800).
    ========================================================================== */
 
 :root {
-  /* ---- Palette claire imposée ---- */
-  --fond: 248 247 242;            /* #F8F7F2 papier chaud */
+  /* ---- Palette claire « université » ---- */
+  --fond: 242 244 248;            /* #F2F4F8 papier froid bleuté */
   --surface: 255 255 255;         /* #FFFFFF cartes / panneaux */
-  --primaire: 23 99 63;           /* #17633F vert ENSPD (texte blanc dessus) */
-  --primaire-fonce: 15 76 47;     /* #0F4C2F */
-  --primaire-clair: 26 116 74;    /* #1A744A survol */
-  --primaire-pale: 227 240 231;   /* #E3F0E7 fonds teintés */
-  --primaire-profond: 23 99 63;   /* grandes surfaces (Sidebar, pages publiques) */
-  --accent: 233 162 59;           /* #E9A23B ambre (texte foncé dessus) */
-  --accent-clair: 240 180 94;     /* #F0B45E survol */
-  --accent-pale: 251 240 220;     /* #FBF0DC */
+  --primaire: 31 56 107;          /* #1F386B bleu nuit ENSPD (texte blanc dessus, 11,4:1) */
+  --primaire-fonce: 22 41 79;     /* #16294F enfoncé */
+  --primaire-clair: 42 77 147;    /* #2A4D93 survol (bleu medium de la charte) */
+  --primaire-pale: 231 235 245;   /* #E7EBF5 fonds teintés */
+  --primaire-profond: 20 35 67;   /* #142343 marine profond : Sidebar, pages publiques */
+  --accent: 194 180 95;           /* #C2B45F or académique (encre foncée dessus, 8,2:1) */
+  --accent-clair: 210 195 119;    /* #D2C377 survol */
+  --accent-pale: 245 241 226;     /* #F5F1E2 */
   --danger: 198 40 40;            /* #C62828 rouge erreur */
   --danger-pale: 248 227 227;     /* #F8E3E3 */
-  --sur-primaire: 255 255 255;    /* texte posé sur primaire/profond */
-  --sur-accent: 26 16 2;          /* texte foncé posé sur l'ambre */
+  --sur-primaire: 255 255 255;    /* texte posé sur primaire/profond (15,5:1) */
+  --sur-accent: 34 26 4;          /* encre or posée sur le remplissage or */
   --sur-danger: 255 255 255;
-  --voile: 23 32 27;              /* arrière-plan de modale */
+  --voile: 16 26 46;              /* arrière-plan de modale (marine) */
 
-  /* ---- Rampes « papier chaud » (slate) : texte, contours, fonds ---- */
-  --slate-50: 250 249 245;
-  --slate-100: 248 247 242;       /* = fond */
-  --slate-200: 234 232 224;       /* contours discrets */
-  --slate-300: 214 211 201;       /* contours de champs */
-  --slate-400: 152 158 150;       /* placeholders, icônes muettes */
-  --slate-500: 109 119 111;       /* textes secondaires */
-  --slate-600: 77 88 81;
-  --slate-700: 54 65 58;
-  --slate-800: 23 32 27;          /* #17201B texte principal */
-  --slate-900: 16 23 19;
-  --slate-950: 10 15 12;
+  /* ---- Rampes « encre marine » (slate) : texte, contours, fonds.
+     Neutres teintés vers la teinte du primaire (règle color-motion :
+     des neutres gris purs paraissent déconnectés des éléments colorés) ---- */
+  --slate-50: 247 249 252;
+  --slate-100: 242 244 248;       /* = fond */
+  --slate-200: 226 231 239;       /* contours discrets */
+  --slate-300: 203 211 224;       /* contours de champs */
+  --slate-400: 128 141 166;       /* placeholders, icônes muettes (≥3:1 sur blanc) */
+  --slate-500: 93 105 127;        /* textes secondaires (5,0:1 sur fond) */
+  --slate-600: 74 86 115;
+  --slate-700: 46 58 85;
+  --slate-800: 23 35 61;          /* #17233D texte principal (14,2:1) */
+  --slate-900: 16 26 46;
+  --slate-950: 10 18 38;
 
   /* ---- Rampe danger (red) ---- */
   --red-50: 251 236 236;
@@ -55,84 +66,90 @@
   --red-800: 143 29 29;
   --red-900: 120 27 27;
 
-  /* ---- Rampe accent (amber) : l'ambre vif reste réservé aux FONDS et
-     bordures ; en TEXTE on utilise amber-800 (#7C4E10, ~7:1 sur papier) ---- */
-  --amber-50: 253 247 238;
-  --amber-100: 251 240 220;
-  --amber-200: 248 232 202;
-  --amber-300: 240 203 148;
-  --amber-400: 235 178 92;
-  --amber-500: 233 162 59;        /* = accent */
-  --amber-600: 210 132 34;
-  --amber-700: 160 103 20;
-  --amber-800: 124 78 16;         /* #7C4E10 ambre lisible en texte */
-  --amber-900: 101 66 15;
+  /* ---- Rampe accent (or) : l'or BRUT (#C2B45F, palier 500) reste réservé
+     aux FONDS marine et remplissages à encre foncée ; en TEXTE on utilise
+     amber-800 (#7A681F, ~5:1 sur papier) ; en bordure d'interface sur
+     fond clair, amber-600 (#9C8B2F, ≥3:1) ---- */
+  --amber-50: 250 248 236;
+  --amber-100: 245 241 226;
+  --amber-200: 237 230 200;
+  --amber-300: 223 212 154;
+  --amber-400: 210 195 119;
+  --amber-500: 194 180 95;        /* = accent */
+  --amber-600: 156 139 47;        /* #9C8B2F or d'interface (bordures) */
+  --amber-700: 138 122 40;
+  --amber-800: 122 104 31;        /* #7A681F or lisible en texte */
+  --amber-900: 95 83 24;
 
-  /* ---- Motion (150-300 ms, transform/opacity uniquement) ---- */
+  /* ---- Motion (animation-principles) : micro 150 ms, transitions 220 ms,
+     entrées 300 ms. Entrée = ease-out marqué (départ énergique, pose
+     douce) ; boucles continues uniquement en linear ---- */
   --duree-rapide: 150ms;
   --duree-normale: 220ms;
   --duree-lente: 300ms;
-  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --easing-standard: cubic-bezier(0.16, 1, 0.3, 1);
 
   color-scheme: light;
 }
 
 [data-theme='sombre'] {
-  /* ---- Palette sombre imposée ---- */
-  --fond: 14 20 17;               /* #0E1411 */
-  --surface: 23 32 27;            /* #17201B */
-  --primaire: 95 211 154;         /* #5FD39A menthe (texte #072014 dessus) */
-  --primaire-fonce: 79 193 138;   /* survol légèrement plus sombre */
-  --primaire-clair: 122 223 163;  /* survol légèrement plus clair */
-  --primaire-pale: 21 52 39;      /* #153427 */
-  --primaire-profond: 8 28 18;    /* #081C12 vert-noir : la Sidebar et les
-     pages publiques ne deviennent PAS un plein écran menthe éblouissant */
-  --accent: 244 188 99;           /* #F4BC63 */
-  --accent-clair: 248 204 128;
-  --accent-pale: 52 42 24;        /* #342A18 */
-  --danger: 255 123 114;          /* #FF7B72 */
-  --danger-pale: 58 31 30;        /* #3A1F1E */
-  --sur-primaire: 236 241 237;    /* texte clair posé sur le vert-noir */
-  --sur-accent: 7 32 20;          /* #072014 posé sur l'ambre clair */
-  --sur-danger: 7 32 20;
+  /* ---- Palette sombre « université » : navy-noir + bleu clair + or doux.
+     Règle color-motion : sur fond sombre, l'accent pop par la LUMINOSITÉ
+     (chroma modéré), pas par la saturation maximale ---- */
+  --fond: 11 18 38;               /* #0B1226 navy-noir */
+  --surface: 19 28 51;            /* #131C33 */
+  --primaire: 156 184 236;        /* #9CB8EC bleu clair (encre surface dessus, 8,4:1) */
+  --primaire-fonce: 143 170 232;  /* survol légèrement plus sombre */
+  --primaire-clair: 169 194 240;  /* survol légèrement plus clair */
+  --primaire-pale: 27 42 78;      /* #1B2A4E */
+  --primaire-profond: 11 18 38;   /* #0B1226 : la Sidebar et les pages publiques
+     restent navy-noir au lieu d'un plein écran bleu clair éblouissant */
+  --accent: 220 200 132;          /* #DCC884 or doux */
+  --accent-clair: 225 207 146;
+  --accent-pale: 43 42 24;        /* #2B2A18 */
+  --danger: 255 139 128;          /* #FF8B80 */
+  --danger-pale: 58 33 38;        /* #3A2126 */
+  --sur-primaire: 236 240 248;    /* texte clair posé sur le navy-noir */
+  --sur-accent: 14 24 48;         /* encre marine posée sur l'or clair */
+  --sur-danger: 14 24 48;
   --voile: 0 0 0;
 
   /* ---- Rampes sombres : même usage, valeurs inversées avec soin.
      Les paliers « texte » (500→800) s'éclaircissent, les paliers « fonds »
      (50/100) et « contours » (200/300) s'assombrissent autour de la surface. */
-  --slate-50: 31 42 36;           /* #1F2A24 remplissage discret SUR la surface */
-  --slate-100: 14 20 17;          /* = fond */
-  --slate-200: 47 59 51;          /* #2F3B33 contours discrets */
-  --slate-300: 64 77 69;          /* #404D45 contours de champs */
-  --slate-400: 128 141 133;       /* #808D85 */
-  --slate-500: 168 181 174;       /* #A8B5AE textes secondaires */
-  --slate-600: 199 208 202;
-  --slate-700: 225 231 227;
-  --slate-800: 236 241 237;       /* #ECF1ED texte principal */
-  --slate-900: 243 246 244;
-  --slate-950: 248 250 249;
+  --slate-50: 26 36 64;           /* #1A2440 remplissage discret SUR la surface */
+  --slate-100: 11 18 38;          /* = fond */
+  --slate-200: 38 50 82;          /* #263252 contours discrets */
+  --slate-300: 55 69 107;         /* #37456B contours de champs */
+  --slate-400: 124 137 168;       /* #7C89A8 */
+  --slate-500: 169 180 206;       /* #A9B4CE textes secondaires */
+  --slate-600: 198 207 223;
+  --slate-700: 220 226 238;
+  --slate-800: 233 237 246;       /* #E9EDF6 texte principal */
+  --slate-900: 241 244 249;
+  --slate-950: 247 249 252;
 
-  --red-50: 58 31 30;
-  --red-100: 62 34 32;
-  --red-200: 72 40 38;
-  --red-300: 99 54 50;
-  --red-400: 133 74 69;
-  --red-500: 216 101 94;
-  --red-600: 255 123 114;         /* = danger */
-  --red-700: 255 139 131;
-  --red-800: 255 156 149;
-  --red-900: 255 170 163;
+  --red-50: 58 33 38;
+  --red-100: 62 36 40;
+  --red-200: 72 43 47;
+  --red-300: 99 60 63;
+  --red-400: 133 80 82;
+  --red-500: 216 106 99;
+  --red-600: 255 139 128;         /* = danger */
+  --red-700: 255 153 143;
+  --red-800: 255 168 159;
+  --red-900: 255 181 173;
 
-  --amber-50: 52 42 24;
-  --amber-100: 56 45 26;
-  --amber-200: 66 53 32;
-  --amber-300: 101 78 42;
-  --amber-400: 163 125 58;
-  --amber-500: 244 188 99;        /* = accent */
-  --amber-600: 246 196 112;
-  --amber-700: 247 205 126;
-  --amber-800: 247 212 137;       /* #F7D489 ambre lisible en texte (sombre) */
-  --amber-900: 248 219 149;
+  --amber-50: 43 42 24;
+  --amber-100: 48 46 28;
+  --amber-200: 59 56 36;
+  --amber-300: 99 90 47;
+  --amber-400: 183 166 79;
+  --amber-500: 220 200 132;       /* = accent */
+  --amber-600: 225 207 146;
+  --amber-700: 230 213 158;
+  --amber-800: 234 219 171;       /* #EADBAB or lisible en texte (sombre) */
+  --amber-900: 239 226 184;
 
   color-scheme: dark;
 }
@@ -163,8 +180,8 @@
 
 /* Double garde « réduire les animations » :
    1) préférence système prefers-reduced-motion ;
-   2) préférence applicative (localStorage « ged-reduire-animations », future
-      page /parametres du lot 5) posée en attribut AVANT le premier rendu. */
+   2) préférence applicative (localStorage « ged-reduire-animations », page
+      /parametres) posée en attribut AVANT le premier rendu. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -186,7 +203,9 @@ html[data-reduire-animations='true'] *::after {
 }
 
 /* Entrée de page : translateY(10px) -> 0 + opacité, 300 ms, transform/opacity
-   uniquement. Posée sur <main> (clé = chemin, voir AppLayout). */
+   uniquement, ease-out marqué (animation-principles : « l'œil pardonne
+   davantage un départ rapide qu'une arrivée molle »). Posée sur <main>
+   (clé = chemin, voir AppLayout). */
 @keyframes apparition-page {
   from {
     opacity: 0;
@@ -198,10 +217,75 @@ html[data-reduire-animations='true'] *::after {
   }
 }
 
+/* ---- Fond ambiant « académie » (motion-background §1, technique CSS mesh) :
+   dérive lente de radiaux bleu/or SUR les grandes surfaces marine
+   (page Connexion, bandeau d'accueil). Boucle sans couture (0 % et 100 %
+   identiques), période 22 s, contraste du texte garanti (voile marine
+   présent sous les dégradés). La double garde « réduire les animations »
+   fige automatiquement la première image. ---- */
+@keyframes derive-fond-uv {
+  0%,
+  100% {
+    background-position: 0% 0%, 100% 0%, 50% 100%;
+  }
+  50% {
+    background-position: 22% 14%, 76% 26%, 58% 76%;
+  }
+}
+
 @layer components {
   .apparition {
     animation: apparition-page var(--duree-lente) var(--easing-standard) both;
   }
+
+  /* Fond ambiant : à COMBINER avec bg-primaire-profond (base marine). */
+  .fond-uv {
+    background-image:
+      radial-gradient(46% 60% at 18% 22%, rgb(42 77 147 / 0.50), transparent 62%),
+      radial-gradient(40% 52% at 82% 16%, rgb(194 180 95 / 0.26), transparent 60%),
+      radial-gradient(52% 64% at 62% 86%, rgb(31 56 107 / 0.55), transparent 65%);
+    background-size: 200% 200%;
+    animation: derive-fond-uv 22s ease-in-out infinite;
+  }
+
+  /* Filet or : soulignement académique (titres de bandeaux, cartes vedettes). */
+  .filet-or {
+    position: relative;
+  }
+  .filet-or::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 64px;
+    height: 3px;
+    border-radius: 9999px;
+    background: rgb(var(--accent));
+  }
+
+  /* Révélation du logo à l'arrivée sur les écrans publics : UNE technique
+     (build-on simple opacité/échelle, ≤ 0,6 s), repli statique via les
+     gardes « réduire les animations ». */
+  @keyframes logo-arrive {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .logo-revele {
+    animation: logo-arrive 520ms var(--easing-standard) both;
+  }
+
+  /* Lien actif de la Sidebar : filet or académique en marge gauche
+     (non-texte : l'or sur marine passe à 7,4:1). */
+  .lien-actif-uv {
+    box-shadow: inset 3px 0 0 rgb(var(--accent));
+  }
+
   .champ {
     @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800
       placeholder:text-slate-400 focus:border-primaire focus:outline-none focus:ring-2

@@ -33,7 +33,7 @@ export function appliquerTheme(document, prefere, systemeSombre) {
   const theme = themeReel(prefere, systemeSombre);
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'sombre' ? '#0E1411' : '#F8F7F2');
+  if (meta) meta.setAttribute('content', theme === 'sombre' ? '#0B1226' : '#F2F4F8');
   return theme;
 }
 

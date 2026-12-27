@@ -1,0 +1,4 @@
+# Fins de ligne garanties quel que soit l'OS de travail :
+# cmd.exe exige CRLF pour les .bat ; bash exige LF pour les .sh.
+*.bat text eol=crlf
+*.sh text eol=lf

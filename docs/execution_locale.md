@@ -9,17 +9,36 @@ réellement depuis votre machine** (ou s'affichent en console).
 
 | Outil | Version | Vérification |
 |---|---|---|
-| Python | 3.11+ | `python3 --version` |
+| Python | 3.11+ | `python3 --version` (Windows : `python --version`) |
 | PostgreSQL | 16+ | `pg_isready` ou connexion :5432 |
 | Node.js + npm | 18+ | `node --version` |
 | Git | — | `git --version` |
 
+**Windows** : installez Python depuis python.org en cochant « Add python.exe to
+PATH », PostgreSQL via l'installeur officiel (le service `postgresql-x64-16` est
+alors créé et démarré automatiquement), et Node.js LTS. Installez aussi Git for
+Windows : il fournit Git Bash, nécessaire pour `lancer_local.sh`.
+
 ## 2. Base de données locale (une seule fois)
+
+**Linux / macOS :**
 
 ```bash
 sudo -u postgres psql -c "CREATE USER ged_enspd WITH PASSWORD 'ged_enspd';"
 sudo -u postgres psql -c "CREATE DATABASE ged_enspd OWNER ged_enspd;"
 ```
+
+**Windows** (adaptez le chemin à votre version ; le mot de passe `postgres` est
+celui choisi à l'installation) :  
+
+```bat
+"C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -c "CREATE USER ged_enspd WITH PASSWORD 'ged_enspd';"
+"C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -c "CREATE DATABASE ged_enspd OWNER ged_enspd;"
+```
+
+Si le port 5432 ne répond pas : touche Windows > « Services » > démarrez
+`postgresql-x64-15/16/17` (nom selon votre version), ou en invite
+ADMINISTRATEUR : `net start postgresql-x64-16`.
 
 ## 3. Configuration `.env`
 
@@ -32,16 +51,39 @@ Par défaut `.env.example` est **local-first** : `DB_URL` vise `localhost:5432`,
 
 ## 4. Lancement
 
+### Linux / macOS
+
 ```bash
 ./lancer_local.sh
 ```
 
+### Windows
+
+Deux façons équivalentes :
+
+- **Sans terminal** : double-cliquez `lancer_local.bat`. Il crée le venv `.venv`
+  si besoin, installe les dépendances, copie `.env.example` en `.env`, applique
+  les migrations, puis ouvre **trois fenêtres dédiées** (`GED API :8000`,
+  `GED worker OCR`, `GED Vite :5173`) et le navigateur sur
+  http://localhost:5173. Arrêt : fermez les trois fenêtres. Les messages du
+  lanceur sont sans accents (robustesse console).
+- **Git Bash** (fourni avec Git for Windows) : `bash lancer_local.sh` — même
+  comportement que sur Linux (services en arrière-plan, journaux dans `logs/`).
+  N'utilisez pas `sh lancer_local.sh` : le script requiert bash.
+
+Dans les deux cas, la première exécution télécharge les dépendances (quelques
+minutes) ; les suivantes vérifient l'état et ne redémarrent que ce qui manque.
+
 Le script (idempotent) : vérifie Python/dépendances, vérifie PostgreSQL, applique les
 migrations Alembic, démarre uvicorn `:8000`, le worker OCR, puis Vite `:5173`.
-Journaux dans `logs/` (gitignoré). Application : **http://localhost:5173**.
+Journaux dans `logs/` (gitignoré, mode `.sh`). Application : **http://localhost:5173**.
 
-Arrêt : `Ctrl-C` pour Vite si lancé au premier plan, sinon
+Arrêt (Linux / Git Bash) :
 `pkill -f "uvicorn app.main:app" ; pkill -f app.tasks.ocr_worker ; pkill -f "vite"`.
+
+Sous Windows sans Git Bash, si un processus reste bloqué : Gestionnaire des
+tâches > terminez `python.exe` / `node.exe` concernés, ou fermez les fenêtres
+`GED ...`.
 
 ## 5. E-mails de vérification en local — 3 modes
 
